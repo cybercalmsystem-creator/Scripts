@@ -11,9 +11,9 @@
     3. Legs: analytic 2-bone IK in script controllers. axis_1..4 rotate ONLY around the vertical (Z) axis.
        Foot keeps its world tilt. Animate IK_foot_N helpers.
     4. Petals: custom attribute "bloom" (0..100) on bot8_root drives all sashes (hinge rotation only).
-    5. Animation: crab walk frames 0..120 (3 cycles x 40, trot gait, root motion on bot8_root X),
+    5. Animation: crab walk in place, frames 0..120 (6 cycles x 20, trot gait; IN_PLACE=false adds root motion),
        settle 120..140, bloom open 140..170, hold, close 200..230.
-       In-place loop: delete keys on bot8_root position, cycle = 0..40.
+       Game loop: frames 0..20.
 
     Run: fileIn this file in the opened bot#8.max. Run once (it checks for bot8_root).
 */
@@ -273,8 +273,8 @@
 )
 
 /* ------------------------------------------------------------------ 6. animation (re-runnable)
-   0..120   crab walk, 3 cycles x 40 frames, trot (IK_foot_1+3 / IK_foot_2+4), body crouched -15
-            root motion: bot8_root X 0 -> 180 (1.5 units/frame). In-place loop: frames 0..40 without root keys.
+   0..120   crab walk in place, 6 cycles x 20 frames, trot (IK_foot_1+3 / IK_foot_2+4), body crouched -15
+            IN_PLACE=false: root motion on bot8_root X (STRIDE per half cycle). Loop: frames 0..20.
    120..140 settle: feet step to neutral, body rises
    140..170 bloom 0 -> 100 (petals open like a flower), hold 170..200, 200..230 close
 */
@@ -288,7 +288,8 @@
     local LIFT   = 22.0      -- foot lift during swing
     local CROUCH = -15.0     -- body height while walking
     local BOB    = 2.5
-    local CYCLE  = 40
+    local CYCLE  = 20      -- frames per gait cycle (was 40: 2x faster)
+    local IN_PLACE = true  -- false: root motion along X
     local WALK_END = 120
 
     fn smoothK s = s*s*(3.0 - 2.0*s)
@@ -305,6 +306,7 @@
     )
     fn clearPos n = (
         n.position.controller = Position_XYZ()
+        deleteKeys n.position.controller #allKeys   -- new controller copies old keys
     )
     fn linKeys ctrl = (
         for sub in #(ctrl.X_Position.controller, ctrl.Y_Position.controller, ctrl.Z_Position.controller) do
@@ -327,10 +329,13 @@
 
     undo "bot8 animation" on (
     with animate on (
-        -- root motion
-        at time 0 root.pos = [0,0,0]
-        at time WALK_END root.pos = [1.5 * WALK_END, 0, 0]
-        at time 230 root.pos = [1.5 * WALK_END, 0, 0]
+        -- root motion (off when IN_PLACE: walk on the spot, feet slide back like on a treadmill)
+        if not IN_PLACE do (
+            local v = STRIDE / (CYCLE / 2.0)
+            at time 0 root.pos = [0,0,0]
+            at time WALK_END root.pos = [v * WALK_END, 0, 0]
+            at time 230 root.pos = [v * WALK_END, 0, 0]
+        )
 
         for t = 0 to WALK_END do (
             at time t (
