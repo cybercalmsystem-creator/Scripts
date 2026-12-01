@@ -11,7 +11,7 @@
     3. Legs: analytic 2-bone IK in script controllers. axis_1..4 rotate ONLY around the vertical (Z) axis.
        Foot keeps its world tilt. Animate IK_foot_N helpers.
     4. Petals: custom attribute "bloom" (0..100) on bot8_root drives all sashes (hinge rotation only).
-    5. Animation: seamless loop 0..239 - crab walk in place 0..60 (trot, 20-frame cycle, long stride),
+    5. Animation: seamless loop 0..239 - crab walk in place 0..60 (trot, 10-frame cycle, stride 60),
        stop 60..80, petals open 80..110, hold, close 130..160, start 160..180, walk 180..240.
        IN_PLACE=false adds root motion.
 
@@ -274,11 +274,11 @@
 
 /* ------------------------------------------------------------------ 6. animation (re-runnable)
    One seamless loop of 240 frames (frame 240 = frame 0; playback range 0..239):
-     0..60    crab walk in place, 3 cycles x 20 frames, trot (IK_foot_1+3 / IK_foot_2+4), body crouched
+     0..60    crab walk in place, 6 cycles x 10 frames, trot (IK_foot_1+3 / IK_foot_2+4), body crouched
      60..80   stop: feet step to neutral, body rises
      80..110  petals open (bloom 0 -> 100), hold 110..130, close 130..160
      160..180 start: body crouches, feet step back into the gait
-     180..240 crab walk in place, 3 cycles
+     180..240 crab walk in place, 6 cycles
    IN_PLACE=false adds root motion on bot8_root X during walk segments.
    Rest pose (body + IK_foot_N) is stored once in user props "bot8_rest" and reused on re-runs.
 */
@@ -288,12 +288,12 @@
     local feet = for i = 1 to 4 collect getNodeByName ("IK_foot_" + i as string)
     local pairA = #{1,3}
 
-    local STRIDE = 48.0      -- foot travel relative to root during one stance (was 30)
-    local INWARD = 8.0       -- feet pulled toward body while walking, keeps the long stride in reach
+    local STRIDE = 60.0      -- foot travel relative to root during one stance (was 48)
+    local INWARD = 14.0      -- feet pulled toward body while walking, keeps the long stride in reach
     local LIFT   = 24.0      -- foot lift during swing
     local CROUCH = -15.0     -- body height while walking
-    local BOB    = 2.5
-    local CYCLE  = 20        -- frames per gait cycle
+    local BOB    = 1.5
+    local CYCLE  = 10        -- frames per gait cycle (was 20: 2x faster)
     local IN_PLACE = true    -- false: root motion along X
     local LOOP   = 240
     local W1 = 60            -- end of first walk
