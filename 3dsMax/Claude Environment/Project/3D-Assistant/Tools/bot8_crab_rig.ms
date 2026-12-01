@@ -316,6 +316,9 @@
     fn clearPos n = (
         n.position.controller = Position_XYZ()
         deleteKeys n.position.controller #allKeys   -- new controller copies old keys
+        -- loop ORT from a previous run would wrap new keys back into the old cycle: reset it
+        local pc = n.position.controller
+        for sub in #(pc.X_Position.controller, pc.Y_Position.controller, pc.Z_Position.controller) do (setBeforeORT sub #constant; setAfterORT sub #constant)
     )
     fn subs ctrl = #(ctrl.X_Position.controller, ctrl.Y_Position.controller, ctrl.Z_Position.controller)
     fn linKeys ctrl = (
@@ -335,6 +338,7 @@
 
     local bloomC = root.baseobject.bot8Ctrl.bloom.controller   -- keep: petal scripts target it
     deleteKeys bloomC #allKeys
+    setBeforeORT bloomC #constant; setAfterORT bloomC #constant   -- see clearPos
     root.bloom = 0
     local bodyRest = restOf body
     local neutral = for f in feet collect (restOf f)
