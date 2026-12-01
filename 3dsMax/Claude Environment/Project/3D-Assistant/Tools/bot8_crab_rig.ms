@@ -11,9 +11,9 @@
     3. Legs: analytic 2-bone IK in script controllers. axis_1..4 rotate ONLY around the vertical (Z) axis.
        Foot keeps its world tilt. Animate IK_foot_N helpers.
     4. Petals: custom attribute "bloom" (0..100) on bot8_root drives all sashes (hinge rotation only).
-    5. Animation: crab walk in place, frames 0..120 (6 cycles x 20, trot gait; IN_PLACE=false adds root motion),
-       settle 120..140, bloom open 140..170, hold, close 200..230.
-       Game loop: frames 0..20.
+    5. Animation: seamless loop 0..239 - crab walk in place 0..60 (trot, 20-frame cycle, long stride),
+       stop 60..80, petals open 80..110, hold, close 130..160, start 160..180, walk 180..240.
+       IN_PLACE=false adds root motion.
 
     Run: fileIn this file in the opened bot#8.max. Run once (it checks for bot8_root).
 */
@@ -273,10 +273,14 @@
 )
 
 /* ------------------------------------------------------------------ 6. animation (re-runnable)
-   0..120   crab walk in place, 6 cycles x 20 frames, trot (IK_foot_1+3 / IK_foot_2+4), body crouched -15
-            IN_PLACE=false: root motion on bot8_root X (STRIDE per half cycle). Loop: frames 0..20.
-   120..140 settle: feet step to neutral, body rises
-   140..170 bloom 0 -> 100 (petals open like a flower), hold 170..200, 200..230 close
+   One seamless loop of 240 frames (frame 240 = frame 0; playback range 0..239):
+     0..60    crab walk in place, 3 cycles x 20 frames, trot (IK_foot_1+3 / IK_foot_2+4), body crouched
+     60..80   stop: feet step to neutral, body rises
+     80..110  petals open (bloom 0 -> 100), hold 110..130, close 130..160
+     160..180 start: body crouches, feet step back into the gait
+     180..240 crab walk in place, 3 cycles
+   IN_PLACE=false adds root motion on bot8_root X during walk segments.
+   Rest pose (body + IK_foot_N) is stored once in user props "bot8_rest" and reused on re-runs.
 */
 (
     local root = getNodeByName "bot8_root"
@@ -284,16 +288,21 @@
     local feet = for i = 1 to 4 collect getNodeByName ("IK_foot_" + i as string)
     local pairA = #{1,3}
 
-    local STRIDE = 30.0      -- foot travel relative to root during one stance
-    local LIFT   = 22.0      -- foot lift during swing
+    local STRIDE = 48.0      -- foot travel relative to root during one stance (was 30)
+    local INWARD = 8.0       -- feet pulled toward body while walking, keeps the long stride in reach
+    local LIFT   = 24.0      -- foot lift during swing
     local CROUCH = -15.0     -- body height while walking
     local BOB    = 2.5
-    local CYCLE  = 20      -- frames per gait cycle (was 40: 2x faster)
-    local IN_PLACE = true  -- false: root motion along X
-    local WALK_END = 120
+    local CYCLE  = 20        -- frames per gait cycle
+    local IN_PLACE = true    -- false: root motion along X
+    local LOOP   = 240
+    local W1 = 60            -- end of first walk
+    local OPEN0 = 80; local OPEN1 = 110; local CLOSE0 = 130; local CLOSE1 = 160
+    local W2 = 180           -- start of second walk
 
     fn smoothK s = s*s*(3.0 - 2.0*s)
-    -- foot offset relative to neutral for a phase 0..CYCLE (swing first half)
+    fn clamp01 s = amax 0.0 (amin 1.0 s)
+    -- foot offset along X for a phase 0..CYCLE (swing first half, stance second half)
     fn footOff ph stride lift cyc = (
         local half = cyc / 2.0
         if ph < half then (
@@ -308,74 +317,104 @@
         n.position.controller = Position_XYZ()
         deleteKeys n.position.controller #allKeys   -- new controller copies old keys
     )
+    fn subs ctrl = #(ctrl.X_Position.controller, ctrl.Y_Position.controller, ctrl.Z_Position.controller)
     fn linKeys ctrl = (
-        for sub in #(ctrl.X_Position.controller, ctrl.Y_Position.controller, ctrl.Z_Position.controller) do
+        for sub in (subs ctrl) do (
             for k in sub.keys do (k.inTangentType = #linear; k.outTangentType = #linear)
+            setBeforeORT sub #loop; setAfterORT sub #loop
+        )
+    )
+    fn restOf n = (
+        local p = getUserProp n "bot8_rest"
+        if p == undefined then (
+            p = at time 230 (in coordsys parent n.pos)   -- rest frame of the previous layout / fresh rig
+            setUserProp n "bot8_rest" p
+            p
+        ) else execute p
     )
 
-    -- neutral positions (rest pose, bloom 0, frame-independent)
     local bloomC = root.baseobject.bot8Ctrl.bloom.controller   -- keep: petal scripts target it
     deleteKeys bloomC #allKeys
     root.bloom = 0
-    -- read rest pose at frame 230 (rest in this animation; on a fresh rig any frame is rest)
-    local bodyRest = at time 230 (in coordsys parent body.pos)
-    local neutral = for f in feet collect (at time 230 (in coordsys parent f.pos))
+    local bodyRest = restOf body
+    local neutral = for f in feet collect (restOf f)
     clearPos root; clearPos body
     for f in feet do clearPos f
     root.pos = [0,0,0]
 
-    animationRange = interval 0 230
+    animationRange = interval 0 (LOOP - 1)
     sliderTime = 0f
+
+    -- inward offset for foot i (toward body center, in the XY plane)
+    local inw = for n in neutral collect (-INWARD * (normalize [n.x, n.y, 0]))
+
+    fn walkPose t body bodyRest feet neutral inw pairA stride lift crouch bob cyc = (
+        in coordsys parent body.pos = bodyRest + [0, 1.5 * (sin (360.0 * t / cyc)), crouch + bob * (cos (360.0 * t / (cyc / 2.0)))]
+        for i = 1 to 4 do (
+            local ph = if pairA[i] then (mod t cyc) else (mod (t + cyc / 2) cyc)
+            in coordsys parent feet[i].pos = neutral[i] + inw[i] + (footOff ph stride lift cyc)
+        )
+    )
 
     undo "bot8 animation" on (
     with animate on (
-        -- root motion (off when IN_PLACE: walk on the spot, feet slide back like on a treadmill)
-        if not IN_PLACE do (
-            local v = STRIDE / (CYCLE / 2.0)
-            at time 0 root.pos = [0,0,0]
-            at time WALK_END root.pos = [v * WALK_END, 0, 0]
-            at time 230 root.pos = [v * WALK_END, 0, 0]
-        )
+        -- walk 1 and walk 2 (phase continues: 0, 60, 180, 240 are all cycle starts)
+        for t = 0 to W1 do at time t walkPose t body bodyRest feet neutral inw pairA STRIDE LIFT CROUCH BOB CYCLE
+        for t = W2 to LOOP do at time t walkPose t body bodyRest feet neutral inw pairA STRIDE LIFT CROUCH BOB CYCLE
 
-        for t = 0 to WALK_END do (
-            at time t (
-                in coordsys parent body.pos = bodyRest + [0, 1.5 * (sin (360.0 * t / CYCLE)), CROUCH + BOB * (cos (360.0 * t / (CYCLE / 2.0)))]
-                for i = 1 to 4 do (
-                    local ph = if pairA[i] then (mod t CYCLE) else (mod (t + CYCLE / 2) CYCLE)
-                    in coordsys parent feet[i].pos = neutral[i] + (footOff ph STRIDE LIFT CYCLE)
-                )
+        -- stop 60..80: pair A swings -S/2 -> 0 (60..70), pair B +S/2 -> 0 (70..80), body rises after B lifts
+        for t = W1 + 1 to W1 + 20 do at time t (
+            local k = clamp01 ((t - W1 - 9) / 11.0)
+            in coordsys parent body.pos = bodyRest + [0, 0, (CROUCH + BOB) * (1.0 - (smoothK k))]
+            for i = 1 to 4 do (
+                local s = clamp01 (if pairA[i] then ((t - W1) / 10.0) else ((t - W1 - 10) / 10.0))
+                local x0 = if pairA[i] then (-STRIDE / 2.0) else (STRIDE / 2.0)
+                local e = 1.0 - (smoothK s)
+                in coordsys parent feet[i].pos = neutral[i] + inw[i] * e + [x0 * e, 0, 0.8 * LIFT * (sin (180.0 * s))]
             )
         )
-        -- settle 120..140: pair A steps -15 -> 0 (120..130), pair B +15 -> 0 (130..140)
-        for t = WALK_END + 1 to WALK_END + 20 do (
-            at time t (
-                local k = amax 0.0 ((t - WALK_END - 9) / 11.0)   -- rise after pair B lifts (reach limit)
-                in coordsys parent body.pos = bodyRest + [0, 0, (CROUCH + BOB) * (1.0 - (smoothK k))]
-                for i = 1 to 4 do (
-                    local s = if pairA[i] then ((t - WALK_END) / 10.0) else ((t - WALK_END - 10) / 10.0)
-                    s = amax 0.0 (amin 1.0 s)
-                    local x0 = if pairA[i] then (-STRIDE / 2.0) else (STRIDE / 2.0)
-                    in coordsys parent feet[i].pos = neutral[i] + [x0 * (1.0 - (smoothK s)), 0, 0.8 * LIFT * (sin (180.0 * s))]
-                )
-            )
-        )
-        at time 230 (
+        -- stand during bloom
+        for t in #(OPEN0, CLOSE1) do at time t (
             in coordsys parent body.pos = bodyRest
             for i = 1 to 4 do in coordsys parent feet[i].pos = neutral[i]
         )
+        -- start 160..180: body crouches; pair A slides 0 -> -S/2 (170..180, stance),
+        -- pair B swings 0 -> +S/2 (170..180), lands at 180 where its stance begins
+        for t = CLOSE1 + 1 to W2 - 1 do at time t (
+            local k = clamp01 ((t - CLOSE1) / 11.0)
+            in coordsys parent body.pos = bodyRest + [0, 0, (CROUCH + BOB) * (smoothK k)]
+            local s = clamp01 ((t - CLOSE1 - 10) / 10.0)
+            for i = 1 to 4 do (
+                if pairA[i] then
+                    in coordsys parent feet[i].pos = neutral[i] + inw[i] * s + [-STRIDE / 2.0 * s, 0, 0]
+                else
+                    in coordsys parent feet[i].pos = neutral[i] + inw[i] * (smoothK s) + [STRIDE / 2.0 * (smoothK s), 0, 0.8 * LIFT * (sin (180.0 * s))]
+            )
+        )
 
-        -- bloom
-        at time 0   root.bloom = 0
-        at time 140 root.bloom = 0
-        at time 170 root.bloom = 100
-        at time 200 root.bloom = 100
-        at time 230 root.bloom = 0
+        -- root motion during walks only
+        if not IN_PLACE do (
+            local v = STRIDE / (CYCLE / 2.0)
+            at time 0 root.pos = [0,0,0]
+            at time W1 root.pos = [v * W1, 0, 0]
+            at time W2 root.pos = [v * W1, 0, 0]
+            at time LOOP root.pos = [v * (W1 + LOOP - W2), 0, 0]
+        )
+
+        -- petals
+        at time 0      root.bloom = 0
+        at time OPEN0  root.bloom = 0
+        at time OPEN1  root.bloom = 100
+        at time CLOSE0 root.bloom = 100
+        at time CLOSE1 root.bloom = 0
+        at time LOOP   root.bloom = 0
     )
     )
-    linKeys root.position.controller
     linKeys body.position.controller
     for f in feet do linKeys f.position.controller
+    if not IN_PLACE do for sub in (subs root.position.controller) do for k in sub.keys do (k.inTangentType = #linear; k.outTangentType = #linear)
     for k in bloomC.keys do (k.inTangentType = #flat; k.outTangentType = #flat)
+    setBeforeORT bloomC #loop; setAfterORT bloomC #loop
     sliderTime = 0f
-    format "bot8 animation built: walk 0-120, settle 120-140, bloom 140-230\n"
+    format "bot8 animation built: loop 0-239 (walk 0-60, petals 80-160, walk 180-240)\n"
 )
