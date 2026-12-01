@@ -418,3 +418,31 @@
     sliderTime = 0f
     format "bot8 animation built: loop 0-239 (walk 0-60, petals 80-160, walk 180-240)\n"
 )
+
+/* ------------------------------------------------------------------ 7. turret rig (re-runnable)
+   axis_5 (turret base): rotates ONLY around the vertical axis (local Z = world up).
+   gun: rotates ONLY around the horizontal X axis (trunnion axis; pivot sits at the trunnion center).
+   Both: Euler XYZ, other rotation axes held at 0 and locked, position and scale locked.
+*/
+(
+    local ax5 = getNodeByName "axis_5"
+    local gun = getNodeByName "gun"
+    undo "bot8 turret rig" on (
+        for n in #(ax5, gun) do (
+            if classof n.rotation.controller != Euler_XYZ do n.rotation.controller = Euler_XYZ()
+        )
+        local c = ax5.rotation.controller
+        c.X_Rotation.controller.value = 0.0
+        c.Y_Rotation.controller.value = 0.0
+        setTransformLockFlags ax5 #{1,2,3,4,5,7,8,9}    -- free: rotate Z
+        c = gun.rotation.controller
+        c.Y_Rotation.controller.value = 0.0
+        c.Z_Rotation.controller.value = 0.0
+        setTransformLockFlags gun #{1,2,3,5,6,7,8,9}    -- free: rotate X
+        local ss = selectionSets["bot8_controls"]
+        local lst = if ss == undefined then #() else (for o in ss collect o)
+        for n in #(ax5, gun) where findItem lst n == 0 do append lst n
+        selectionSets["bot8_controls"] = lst
+    )
+    format "bot8 turret rig: axis_5 = Z only, gun = X only\n"
+)
