@@ -335,6 +335,11 @@
             p
         ) else execute p
     )
+    -- after section 8 every pivot is Y-up: the math below stays Z-up, P converts to the parent's Y-up frame
+    local yup = root.transform.row2.z > 0.9
+    fn toYup p = [p.x, p.z, -p.y]
+    fn fromYup p = [p.x, -p.z, p.y]
+    fn P p = if (getNodeByName "bot8_root").transform.row2.z > 0.9 then [p.x, p.z, -p.y] else p
 
     local bloomC = root.baseobject.bot8Ctrl.bloom.controller   -- keep: petal scripts target it
     deleteKeys bloomC #allKeys
@@ -342,6 +347,7 @@
     root.bloom = 0
     local bodyRest = restOf body
     local neutral = for f in feet collect (restOf f)
+    if yup do (bodyRest = fromYup bodyRest; neutral = for n in neutral collect (fromYup n))
     clearPos root; clearPos body
     for f in feet do clearPos f
     root.pos = [0,0,0]
@@ -353,10 +359,10 @@
     local inw = for n in neutral collect (-INWARD * (normalize [n.x, n.y, 0]))
 
     fn walkPose t body bodyRest feet neutral inw pairA stride lift crouch bob cyc = (
-        in coordsys parent body.pos = bodyRest + [0, 1.5 * (sin (360.0 * t / cyc)), crouch + bob * (cos (360.0 * t / (cyc / 2.0)))]
+        in coordsys parent body.pos = P (bodyRest + [0, 1.5 * (sin (360.0 * t / cyc)), crouch + bob * (cos (360.0 * t / (cyc / 2.0)))])
         for i = 1 to 4 do (
             local ph = if pairA[i] then (mod t cyc) else (mod (t + cyc / 2) cyc)
-            in coordsys parent feet[i].pos = neutral[i] + inw[i] + (footOff ph stride lift cyc)
+            in coordsys parent feet[i].pos = P (neutral[i] + inw[i] + (footOff ph stride lift cyc))
         )
     )
 
@@ -369,30 +375,30 @@
         -- stop 60..80: pair A swings -S/2 -> 0 (60..70), pair B +S/2 -> 0 (70..80), body rises after B lifts
         for t = W1 + 1 to W1 + 20 do at time t (
             local k = clamp01 ((t - W1 - 9) / 11.0)
-            in coordsys parent body.pos = bodyRest + [0, 0, (CROUCH + BOB) * (1.0 - (smoothK k))]
+            in coordsys parent body.pos = P (bodyRest + [0, 0, (CROUCH + BOB) * (1.0 - (smoothK k))])
             for i = 1 to 4 do (
                 local s = clamp01 (if pairA[i] then ((t - W1) / 10.0) else ((t - W1 - 10) / 10.0))
                 local x0 = if pairA[i] then (-STRIDE / 2.0) else (STRIDE / 2.0)
                 local e = 1.0 - (smoothK s)
-                in coordsys parent feet[i].pos = neutral[i] + inw[i] * e + [x0 * e, 0, 0.8 * LIFT * (sin (180.0 * s))]
+                in coordsys parent feet[i].pos = P (neutral[i] + inw[i] * e + [x0 * e, 0, 0.8 * LIFT * (sin (180.0 * s))])
             )
         )
         -- stand during bloom
         for t in #(OPEN0, CLOSE1) do at time t (
-            in coordsys parent body.pos = bodyRest
-            for i = 1 to 4 do in coordsys parent feet[i].pos = neutral[i]
+            in coordsys parent body.pos = P bodyRest
+            for i = 1 to 4 do in coordsys parent feet[i].pos = P neutral[i]
         )
         -- start 160..180: body crouches; pair A slides 0 -> -S/2 (170..180, stance),
         -- pair B swings 0 -> +S/2 (170..180), lands at 180 where its stance begins
         for t = CLOSE1 + 1 to W2 - 1 do at time t (
             local k = clamp01 ((t - CLOSE1) / 11.0)
-            in coordsys parent body.pos = bodyRest + [0, 0, (CROUCH + BOB) * (smoothK k)]
+            in coordsys parent body.pos = P (bodyRest + [0, 0, (CROUCH + BOB) * (smoothK k)])
             local s = clamp01 ((t - CLOSE1 - 10) / 10.0)
             for i = 1 to 4 do (
                 if pairA[i] then
-                    in coordsys parent feet[i].pos = neutral[i] + inw[i] * s + [-STRIDE / 2.0 * s, 0, 0]
+                    in coordsys parent feet[i].pos = P (neutral[i] + inw[i] * s + [-STRIDE / 2.0 * s, 0, 0])
                 else
-                    in coordsys parent feet[i].pos = neutral[i] + inw[i] * (smoothK s) + [STRIDE / 2.0 * (smoothK s), 0, 0.8 * LIFT * (sin (180.0 * s))]
+                    in coordsys parent feet[i].pos = P (neutral[i] + inw[i] * (smoothK s) + [STRIDE / 2.0 * (smoothK s), 0, 0.8 * LIFT * (sin (180.0 * s))])
             )
         )
 
@@ -436,9 +442,16 @@
             if classof n.rotation.controller != Euler_XYZ do n.rotation.controller = Euler_XYZ()
         )
         local c = ax5.rotation.controller
-        c.X_Rotation.controller.value = 0.0
-        c.Y_Rotation.controller.value = 0.0
-        setTransformLockFlags ax5 #{1,2,3,4,5,7,8,9}    -- free: rotate Z
+        if ax5.transform.row2.z > 0.9 then (
+            -- Y-up pivots (section 8): vertical axis is local Y
+            c.X_Rotation.controller.value = 0.0
+            c.Z_Rotation.controller.value = 0.0
+            setTransformLockFlags ax5 #{1,2,3,4,6,7,8,9}    -- free: rotate Y (vertical)
+        ) else (
+            c.X_Rotation.controller.value = 0.0
+            c.Y_Rotation.controller.value = 0.0
+            setTransformLockFlags ax5 #{1,2,3,4,5,7,8,9}    -- free: rotate Z (vertical)
+        )
         c = gun.rotation.controller
         c.Y_Rotation.controller.value = 0.0
         c.Z_Rotation.controller.value = 0.0
@@ -449,4 +462,80 @@
         selectionSets["bot8_controls"] = lst
     )
     format "bot8 turret rig: axis_5 = Z only, gun = X only\n"
+)
+
+/* ------------------------------------------------------------------ 8. Y-up pivots (runs once)
+   Turns the pivot of every rig node so local Y points up (local X kept, new Z = -old Y).
+   Nothing moves in the world at any frame: mesh vertices are counter-rotated, and controllers are
+   remapped for the new axes:
+     position (parent space): X <- X, Y <- Z, Z <- -Y           (Position_XYZ tracks swapped / negated)
+     rotation (Euler):        X <- X, Y <- Z, Z <- -Y, order XYZ -> XZY
+   So: axis_1..4 and axis_5 turn around local Y (vertical), leg hinges are local Z,
+   sashes and gun keep local X. IK scripts convert the target into the old Z-up body space.
+   bot8_root gets +90 deg around X (its world position is kept).
+*/
+(
+    local root = getNodeByName "bot8_root"
+    if root.transform.row2.z > 0.9 then format "bot8: pivots already Y-up, skipped\n" else (
+
+    fn collectH n arr = (append arr n; for c in n.children do collectH c arr; arr)
+    local nodes = collectH root #()
+    deleteItem nodes 1          -- root handled separately
+
+    -- negate a float controller: script -> wrap, keyed -> negate keys, static -> negate value
+    fn negCtrl c = (
+        if classof c == Float_Script then
+            c.script = "-(\n" + c.script + "\n)"
+        else if c.keys.count == 0 then
+            c.value = -c.value
+        else
+            for k in c.keys do k.value = -k.value
+    )
+
+    undo "bot8 Y-up pivots" on (
+        sliderTime = 0f
+        for n in nodes do (
+            -- 1. geometry: object-space vertices to the new frame (x, z, -y)
+            if classof n.baseobject == Editable_Poly do (
+                local bo = n.baseobject
+                for i = 1 to (polyop.getNumVerts bo) do (
+                    local v = polyop.getVert bo i
+                    polyop.setVert bo i [v.x, v.z, -v.y]
+                )
+            )
+            -- 2. position tracks (values are in the parent's frame, the parent is converted too)
+            local pc = n.position.controller
+            local px = pc.X_Position.controller; local py = pc.Y_Position.controller; local pz = pc.Z_Position.controller
+            pc.Y_Position.controller = pz
+            pc.Z_Position.controller = py
+            negCtrl py
+            -- 3. rotation tracks; IK scripts read the target in body space -> convert back to Z-up
+            local rc = n.rotation.controller
+            local rx = rc.X_Rotation.controller; local ry = rc.Y_Rotation.controller; local rz = rc.Z_Rotation.controller
+            for c in #(rx, ry, rz) where classof c == Float_Script and (findString c.script "inverse bdy.transform") != undefined do
+                c.script = substituteString c.script "local t = tgt.pos * inverse bdy.transform" \
+                    "local t = tgt.pos * inverse bdy.transform\nt = [t.x, -t.z, t.y]   -- body pivot is Y-up"
+            rc.Y_Rotation.controller = rz
+            rc.Z_Rotation.controller = ry
+            negCtrl ry
+            rc.axisOrder = 2            -- XZY: same composition as the old XYZ
+        )
+        -- 4. stored rest positions (parent space) for re-running the animation block
+        for n in nodes do (
+            local p = getUserProp n "bot8_rest"
+            if p != undefined do (p = execute p; setUserProp n "bot8_rest" [p.x, p.z, -p.y])
+        )
+        -- 5. root: world position unchanged, local Y up
+        root.rotation.controller.X_Rotation.controller.value = 90.0
+        if root.transform.row2.z < 0.9 do root.rotation.controller.X_Rotation.controller.value = -90.0
+        -- 6. locks follow the new axes
+        for i = 1 to 4 do (
+            setTransformLockFlags (getNodeByName ("axis_" + i as string)) #{1,2,3,4,6,7,8,9}   -- free Y
+        )
+        for n in #("leg_1","leg_2","leg_3","leg_4","leg_5","leg_6","leg_7","leg_8","leg_9","leg_10","leg_11","leg_12") do
+            setTransformLockFlags (getNodeByName n) #{1,2,3,4,5,7,8,9}                         -- free Z (hinge)
+        setTransformLockFlags (getNodeByName "axis_5") #{1,2,3,4,6,7,8,9}                      -- free Y
+    )
+    format "bot8: pivots turned to Y-up\n"
+    )
 )
