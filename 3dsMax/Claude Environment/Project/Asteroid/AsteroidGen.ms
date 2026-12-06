@@ -1,13 +1,13 @@
 -- AsteroidGen.ms — cratered asteroid ("swiss cheese" rock): lumpy ellipsoid with ~550 round craters,
 -- the biggest ones deep pits. Creates: Asteroid (Editable Poly), material Asteroid_Rock (Physical Material,
 -- works in Arnold and Scanline), Arnold distant lights Asteroid_Sun / Asteroid_Fill, camera Asteroid_Cam.
--- Re-running replaces these objects. Change SEED for another asteroid, SEGS for density (vertices ~ 10*SEGS^2).
+-- Re-running replaces these objects. Change RNG_SEED for another asteroid, SEGS for density (vertices ~ 10*SEGS^2).
 -- Run: fileIn @"<path>\AsteroidGen.ms"   (does not save the scene)
 (
-	local SEED = 11
+	local RNG_SEED = 11
 	local SEGS = 110              -- 110 -> ~121k vertices
 	local RADIUS = 100.0
-	local SHAPE = [1.18, 1.0, 0.86]  -- ellipsoid stretch
+	local STRETCH = [1.18, 1.0, 0.86]  -- ellipsoid stretch
 	-- craters: count, min/max angular radius (rad), depth / radius, bowl power (higher = flatter floor, steeper wall), rim / depth
 	local SPECS = #(#(16, 0.14, 0.26, 1.15, 3.2, 0.05), #(60, 0.06, 0.12, 0.85, 2.8, 0.07), \
 	                #(190, 0.03, 0.055, 0.6, 2.4, 0.08), #(280, 0.017, 0.03, 0.5, 2.2, 0.06))
@@ -32,7 +32,8 @@
 				local cd = dot dirs[idx] c
 				if cd > cosLim do (
 					local t = (acos (amin 1.0 cd)) / rdeg
-					if t < 1.0 do ( local v = -D * (1.0 - t^p); if v < cdep[idx] do cdep[idx] = v )
+					-- smoothstep on the bowl: no sharp crease at the crater edge (it showed as a saw-tooth rim)
+					if t < 1.0 do ( local s = 1.0 - t^p; local v = -D * s * s * (3.0 - 2.0 * s); if v < cdep[idx] do cdep[idx] = v )
 					local q = (t - 1.05) / 0.22
 					rim[idx] += rimH * exp (-(q*q))
 				)
@@ -42,7 +43,7 @@
 
 	local t0 = timeStamp()
 	with undo off with redraw off (
-		seed SEED
+		seed RNG_SEED
 		delete (for o in objects where o.name == "Asteroid" or matchPattern o.name pattern:"Asteroid_*" collect o)
 
 		-- geometry
@@ -70,7 +71,7 @@
 		)
 		local newPts = for i = 1 to n collect (
 			local rr = rim[i]; if cdep[i] < -1.0 do rr *= 0.3
-			(dirs[i] * (RADIUS + base[i] + cdep[i] + rr)) * SHAPE )
+			(dirs[i] * (RADIUS + base[i] + cdep[i] + rr)) * STRETCH )
 		polyop.setVert g #{1..n} newPts
 		g.rotation = eulerAngles 20 -15 30
 
@@ -95,8 +96,8 @@
 			l.pos = p
 			l
 		)
-		distant "Asteroid_Sun" [-650, 150, 450] 2.6 (color 255 246 232)    -- raking light from the upper left: dark crater floors
-		distant "Asteroid_Fill" [600, 400, -200] -3.5 (color 170 185 230)  -- faint cold fill on the shadow side
+		distant "Asteroid_Sun" [-600, -80, 520] 2.5 (color 255 246 232)    -- raking light from the upper left: dark crater floors
+		distant "Asteroid_Fill" [600, 400, -200] -2.0 (color 170 185 230)  -- faint cold fill on the shadow side
 
 		-- camera
 		local cam = Targetcamera name:"Asteroid_Cam" fov:40
