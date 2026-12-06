@@ -17,9 +17,9 @@
     -- one band: colatitude th0 (deg), bottom height h0, curtain height hh (scene units), seed, brightness, glow?
     -- (1 unit ~ 127 km for R = 50; glow band: hh = width across the oval in degrees)
     local bands = #(
-        #(19.0, 0.80, 2.60, 1.3, 1.00, false),
-        #(20.6, 0.85, 1.80, 4.7, 0.65, false),
-        #(17.6, 0.95, 3.20, 8.1, 0.40, false),
+        #(19.0, 0.80, 1.30, 1.3, 1.00, false),
+        #(20.6, 0.85, 0.90, 4.7, 0.65, false),
+        #(17.6, 0.95, 1.60, 8.1, 0.40, false),
         #(19.2, 0.70, 7.00, 1.3, 0.25, true)
     )
 
