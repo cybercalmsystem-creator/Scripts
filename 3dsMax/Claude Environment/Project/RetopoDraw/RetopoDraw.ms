@@ -10,9 +10,12 @@
          Пересечения линий станут вершинами, ячейки сетки — полигонами.
          Конец линии, который почти касается другой линии (ближе Snap distance),
          приклеивается к ней (Т-соединение).
-      5. "Build polygons" — построить Editable Poly "<модель>_Retopo".
-         Вершины прижимаются к поверхности. Ячейки с числом сторон больше
-         Max sides и незамкнутые хвосты линий пропускаются.
+      5. Полигоны строятся автоматически после каждой линии (галочка
+         "Строить автоматически"), а также после удаления линий и смены
+         Snap distance / Max sides. Ctrl+Z убирает линию вместе с перестройкой.
+         "Build polygons" — построить вручную (нужно после ручной правки сплайна).
+         Результат — Editable Poly "<модель>_Retopo", вершины прижаты к поверхности.
+         Ячейки с числом сторон больше Max sides и незамкнутые хвосты линий пропускаются.
 
     Совет: Snap distance должен быть больше шага линии и меньше размера ячейки.
 */
@@ -35,6 +38,8 @@ global rd_maxSides    = 4
 global rd_smoothIt    = 2
 global rd_projectRes  = true
 global rd_lastStats   = ""
+global rd_autoBuild   = true
+global rd_build
 
 -- ---------------------------------------------------------------- surface
 fn rd_initTarget obj = (
@@ -176,11 +181,23 @@ fn rd_hitFromView vp = (
 	h
 )
 
+fn rd_setStatus txt = (
+	try (if RetopoDraw_Rollout != undefined and RetopoDraw_Rollout.open do RetopoDraw_Rollout.lblStat.text = txt) catch()
+)
+
+-- rebuild polygons right after the lines changed (if auto mode is on)
+fn rd_autoRebuild = (
+	if rd_autoBuild and rd_targetOk() do rd_setStatus (rd_build auto:true)
+)
+
 fn rd_beginStroke = (rd_curPts = #(); rd_curNrm = #(); rd_drawing = true)
 fn rd_endStroke = (
 	if rd_drawing do (
 		rd_drawing = false
-		undo "RetopoDraw line" on (rd_addStroke())
+		-- line + rebuilt polygons are one undo step: Ctrl+Z removes both
+		undo "RetopoDraw line" on (
+			if rd_addStroke() do rd_autoRebuild()
+		)
 		rd_curPts = #(); rd_curNrm = #()
 		completeRedraw()
 	)
@@ -251,11 +268,20 @@ fn rd_readStrokes sh = (
 	strokes
 )
 
-fn rd_build = (
+fn rd_dropResult = (
+	doReplace = try (RetopoDraw_Rollout.chkReplace.checked) catch (true)
+	if doReplace and rd_resultNode != undefined and isValidNode rd_resultNode do delete rd_resultNode
+	if doReplace do rd_resultNode = undefined
+)
+
+fn rd_build auto:false = (
 	if not rd_targetOk() then return "Сначала выберите поверхность (Pick surface)."
 	sh = rd_ensureLines()
 	strokes = rd_readStrokes sh
-	if strokes.count < 2 then return "Нужно хотя бы 2 линии."
+	if strokes.count < 2 then (
+		if auto do rd_dropResult()
+		return ("Линий: " + strokes.count as string + ". Нужно хотя бы 2 пересекающиеся линии.")
+	)
 	tol = rd_weldTol
 	cell = tol*2.0
 
@@ -480,7 +506,10 @@ fn rd_build = (
 		if (dot nn ns) <= 0 do (nSkipped += 1; continue)
 		append faces loopV
 	)
-	if faces.count == 0 then return "Полигоны не найдены: проверьте, что линии пересекаются (Snap distance) и ячейки замкнуты."
+	if faces.count == 0 then (
+		if auto do rd_dropResult()
+		return ("Линий: " + strokes.count as string + ". Замкнутых ячеек пока нет — дорисуйте сетку.")
+	)
 
 	-- 8. build Editable Poly
 	nm = rd_target.name + "_Retopo"
@@ -508,7 +537,7 @@ fn rd_build = (
 	)
 	polyop.deleteIsoVerts obj
 	rd_resultNode = obj
-	select obj
+	if not auto do select obj
 	cnt = #(0,0,0)
 	for f = 1 to polyop.getNumFaces obj do (dg = polyop.getFaceDeg obj f; if dg == 3 then cnt[1] += 1 else if dg == 4 then cnt[2] += 1 else cnt[3] += 1)
 	"Готово: " + obj.name + "  полигонов " + (polyop.getNumFaces obj) as string + " (quad " + cnt[2] as string + ", tri " + cnt[1] as string + ", n-gon " + cnt[3] as string + "), вершин " + (polyop.getNumVerts obj) as string + ", пропущено ячеек " + nSkipped as string + (if nFail > 0 then (", не создано " + nFail as string) else "")
@@ -533,6 +562,7 @@ rollout RetopoDraw_Rollout "RetopoDraw" width:230 (
 		spinner spSides "Max sides" range:[3,8,rd_maxSides] type:#integer fieldwidth:60 align:#right
 		checkbox chkProject "Прижать к поверхности" checked:true
 		checkbox chkReplace "Заменять прошлый результат" checked:true
+		checkbox chkAuto "Строить автоматически" checked:rd_autoBuild
 		button btnBuild "Build polygons" width:200 height:30
 	)
 	label lblStat "" width:210 height:48 align:#left
@@ -561,26 +591,41 @@ rollout RetopoDraw_Rollout "RetopoDraw" width:230 (
 				lblStat.text = "Рисуйте ЛКМ по модели. ПКМ — выход."
 				startTool RetopoDraw_Tool
 				ckbDraw.checked = false
-				lblStat.text = "Линий: " + (if rd_linesNode != undefined and isValidNode rd_linesNode then (numSplines rd_linesNode) as string else "0")
+				if not rd_autoBuild do
+					lblStat.text = "Линий: " + (if rd_linesNode != undefined and isValidNode rd_linesNode then (numSplines rd_linesNode) as string else "0")
 			)
 		) else (try (stopTool RetopoDraw_Tool) catch())
 	)
 	on btnUndo pressed do (
 		if rd_linesNode != undefined and isValidNode rd_linesNode and numSplines rd_linesNode > 0 do (
-			undo "RetopoDraw remove line" on (deleteSpline rd_linesNode (numSplines rd_linesNode); updateShape rd_linesNode)
-			lblStat.text = "Линий: " + (numSplines rd_linesNode) as string
+			undo "RetopoDraw remove line" on (
+				deleteSpline rd_linesNode (numSplines rd_linesNode); updateShape rd_linesNode
+				rd_autoRebuild()
+			)
+			if not rd_autoBuild do lblStat.text = "Линий: " + (numSplines rd_linesNode) as string
 			completeRedraw()
 		)
 	)
 	on btnClear pressed do (
 		if rd_linesNode != undefined and isValidNode rd_linesNode do (
 			if queryBox "Удалить все линии?" title:"RetopoDraw" do (
-				undo "RetopoDraw clear" on (for s = numSplines rd_linesNode to 1 by -1 do deleteSpline rd_linesNode s; updateShape rd_linesNode)
-				lblStat.text = "Линии удалены."
+				undo "RetopoDraw clear" on (
+					for s = numSplines rd_linesNode to 1 by -1 do deleteSpline rd_linesNode s
+					updateShape rd_linesNode
+					rd_autoRebuild()
+				)
+				if not rd_autoBuild do lblStat.text = "Линии удалены."
 				completeRedraw()
 			)
 		)
 	)
+	on chkAuto changed st do (
+		rd_autoBuild = st
+		if st do (syncParams(); undo "RetopoDraw build" on (rd_autoRebuild()); completeRedraw())
+	)
+	-- rebuild when a polygon setting is entered (not on every spinner tick)
+	on spWeld entered do (syncParams(); undo "RetopoDraw build" on (rd_autoRebuild()); completeRedraw())
+	on spSides entered do (syncParams(); undo "RetopoDraw build" on (rd_autoRebuild()); completeRedraw())
 	on btnBuild pressed do (
 		syncParams()
 		lblStat.text = "Строю..."
@@ -593,7 +638,7 @@ rollout RetopoDraw_Rollout "RetopoDraw" width:230 (
 	on spSmooth changed v do syncParams()
 	on spWeld changed v do syncParams()
 	on spSides changed v do syncParams()
-	on chkProject changed v do syncParams()
+	on chkProject changed v do (syncParams(); undo "RetopoDraw build" on (rd_autoRebuild()); completeRedraw())
 	on RetopoDraw_Rollout close do (
 		try (stopTool RetopoDraw_Tool) catch()
 		unregisterRedrawViewsCallback rd_drawCallback
