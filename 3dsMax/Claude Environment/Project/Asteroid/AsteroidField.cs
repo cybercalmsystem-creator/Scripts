@@ -6,7 +6,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-// Places the asteroid prefabs (Assets/Asteroids/Prefabs) in the open scene: a tilted belt around the portal, in groups.
+// Places the asteroid prefabs (Assets/Asteroids/Prefabs) in the open scene: a sphere around the portal, evenly on all sides, hollow inside.
 // Free of rocks: the portal and the room to turn round it, the straight way between the two hangars, the stations.
 // Tools > Space of War > Place Asteroids. A new run replaces the old "Asteroid field". The scene is NOT saved: press Ctrl+S.
 [InitializeOnLoad]
@@ -14,8 +14,8 @@ public static class AsteroidField
 {
     const string FieldName = "Asteroid field", Order = "Logs/field_order.txt";
     const int Count = 120, Seed = 2026;
-    const float Inner = 235f, Outer = 800f;      // the belt, metres from the portal
-    const float Thickness = 55f, Tilt = 17f;     // spread up and down; degrees
+    const float Radius = 400f, Depth = 60f;      // the sphere, metres from the portal; every rock up to so much nearer or farther
+    const float Uneven = 5f;                     // degrees off the even pattern, so that it does not look like a grid
     const float Lane = 65f;                      // free on every side of the line between the hangars
     const float StationRoom = 70f, PortalRoom = 60f, Gap = 22f;
 
@@ -34,9 +34,9 @@ public static class AsteroidField
 
         var old = GameObject.Find(FieldName); if (old != null) Undo.DestroyObjectImmediate(old);
         var root = new GameObject(FieldName); Undo.RegisterCreatedObjectUndo(root, "Place asteroids"); root.transform.position = c; EditorSceneManager.MarkSceneDirty(root.scene);
-        var rnd = new System.Random(Seed); float F(float x, float y) => x + (y - x) * (float)rnd.NextDouble(); float Bell() => (F(-1, 1) + F(-1, 1) + F(-1, 1)) / 1.5f;
-        var plane = Quaternion.AngleAxis(Tilt, way) * Quaternion.AngleAxis(6f, Vector3.Cross(way, Vector3.up)); Vector3 OnBelt(float r, float deg, float up) => c + plane * (Quaternion.AngleAxis(deg, Vector3.up) * Vector3.forward * r + Vector3.up * up);
-        var groups = new List<Vector3>(); for (int i = 0; i < 13; i++) groups.Add(OnBelt(Mathf.Sqrt(F(Inner * Inner, 620 * 620)), i * 360f / 13 + F(-12, 12), 0));
+        var rnd = new System.Random(Seed); float F(float x, float y) => x + (y - x) * (float)rnd.NextDouble();
+        // even points on a sphere (golden angle); neighbours in size lie far from each other
+        Vector3 OnSphere(int i, float off) { int k = i * 47 % Count; float y = 1f - 2f * (k + 0.5f) / Count, r = Mathf.Sqrt(1f - y * y), g = k * 2.39996323f; Vector3 d = new Vector3(Mathf.Cos(g) * r, y, Mathf.Sin(g) * r); return Quaternion.AngleAxis(F(-off, off), Vector3.up) * Quaternion.AngleAxis(F(-off, off), Vector3.right) * Quaternion.AngleAxis(F(-off, off), Vector3.forward) * d * (Radius + F(-Depth, Depth)); }
         var done = new List<(Vector3 p, float r)>(); int tries = 0;
 
         bool Put(GameObject prefab, Vector3 at, float k)
@@ -49,16 +49,14 @@ public static class AsteroidField
             var g = (GameObject)PrefabUtility.InstantiatePrefab(prefab, root.transform); g.transform.SetPositionAndRotation(at, Quaternion.Euler(F(0, 360), F(0, 360), F(0, 360))); g.transform.localScale = Vector3.one * k; done.Add((at, r)); return true;
         }
 
-        // three giants first, well apart, then the rest from large to small
-        for (int i = 0; i < 3; i++) for (int t = 0; t < 60; t++) if (Put(main, OnBelt(F(310, 520), i * 120 + 40 + F(-25, 25), Bell() * 20), new[] { 1.9f, 1.4f, 1.1f }[i])) break;
-        for (int i = 0; done.Count < Count && tries < 6000; tries++)
+        // three giants, then the rest from large to small; a place that is taken or must stay free is moved a little further each time
+        for (int i = 0; i < Count; i++)
         {
-            float k = Mathf.Lerp(1.9f, 0.35f, Mathf.Sqrt((float)done.Count / Count)) * F(0.8f, 1.2f);
-            Vector3 at = F(0, 1) < 0.62f ? groups[rnd.Next(groups.Count)] + plane * new Vector3(Bell() * 95, Bell() * 45, Bell() * 95) : OnBelt(Mathf.Sqrt(F(Inner * Inner, Outer * Outer)), F(0, 360), Bell() * Thickness);
-            if (Put(prefabs[i % prefabs.Count], at, k)) i++;
+            float k = i < 3 ? new[] { 1.9f, 1.4f, 1.1f }[i] : Mathf.Lerp(1.9f, 0.35f, Mathf.Sqrt((float)i / Count)) * F(0.8f, 1.2f);
+            for (int t = 0; t < 60; t++) { tries++; if (Put(i < 3 ? main : prefabs[(i - 3) % prefabs.Count], c + OnSphere(i, Uneven + t * 0.7f), k)) break; }
         }
-        float near = 1e9f, wayNear = 1e9f; foreach (var o in done) { near = Mathf.Min(near, (o.p - c).magnitude - o.r); wayNear = Mathf.Min(wayNear, (o.p - (a + way * Mathf.Clamp(Vector3.Dot(o.p - a, way), 0, (b - a).magnitude))).magnitude - o.r); }
-        Debug.Log($"[AsteroidField] {done.Count} asteroids in {tries} tries; nearest to the portal's centre {near:F0} m (portal {portalR:F0} m), to the way between the hangars {wayNear:F0} m. The scene is not saved.");
+        float near = 1e9f, far = 0f, wayNear = 1e9f; foreach (var o in done) { near = Mathf.Min(near, (o.p - c).magnitude - o.r); far = Mathf.Max(far, (o.p - c).magnitude + o.r); wayNear = Mathf.Min(wayNear, (o.p - (a + way * Mathf.Clamp(Vector3.Dot(o.p - a, way), 0, (b - a).magnitude))).magnitude - o.r); }
+        Debug.Log($"[AsteroidField] {done.Count} asteroids in {tries} tries; nearest to the portal's centre {near:F0} m, farthest {far:F0} m (portal {portalR:F0} m), to the way between the hangars {wayNear:F0} m. The scene is not saved.");
     }
 
     // pictures: from the blue hangar's exit, from beside the portal, from above
@@ -72,7 +70,7 @@ public static class AsteroidField
         try
         {
             Vector3 e = t.BlueFrame.exitPoint, f = t.BlueFrame.forward; Shot(e + f * 20, Quaternion.LookRotation(f), 50, "start"); Vector3 s = Vector3.Cross(Vector3.up, f);
-            Shot(-f * 260 + s * 60 + Vector3.up * 40, Quaternion.LookRotation(f + s * 0.9f), 60, "side"); Shot(Vector3.up * 1900, Quaternion.LookRotation(Vector3.down, Vector3.forward), 62, "top");
+            Shot(-f * 260 + s * 60 + Vector3.up * 40, Quaternion.LookRotation(f + s * 0.9f), 60, "side"); Shot(Vector3.up * 1900, Quaternion.LookRotation(Vector3.down, Vector3.forward), 62, "top"); Shot(s * 1500 + Vector3.up * 250, Quaternion.LookRotation(-s * 1500 - Vector3.up * 250), 45, "sphere");
         }
         finally { Object.DestroyImmediate(g); }
     }
