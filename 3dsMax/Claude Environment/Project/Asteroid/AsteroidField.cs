@@ -15,8 +15,8 @@ public static class AsteroidField
 {
     const string FieldName = "Asteroid field", Order = "Logs/field_order.txt";
     const int Count = 420, Seed = 2026;
-    const float Inner = 185f, Outer = 760f;      // metres from the portal
-    const float Fade = 95f;                      // every so many metres outwards there are 2.7 times fewer rocks in the same space
+    const float Inner = 185f, Outer = 1100f;     // metres from the portal
+    const float Fade = 170f;                     // every so many metres outwards there are 2.7 times fewer rocks in the same space
     const float Uneven = 5f;                     // degrees off the even pattern, so that it does not look like a grid
     const float Lane = 65f, LaneLength = 450f;   // free on every side of the way out of a hangar, so far
     const float StationRoom = 70f, PortalRoom = 20f, Gap = 10f;
@@ -62,9 +62,9 @@ public static class AsteroidField
             for (int t = 0; t < 250; t++) { tries++; if (Put(i < 3 ? main : prefabs[(i - 3) % prefabs.Count], c + OnSphere(i, Uneven + t * 0.5f) * (dist + t * 0.4f + F(-5f, 5f)), k)) break; }
         }
         float near = 1e9f, far = 0f, wayNear = 1e9f; foreach (var o in done) { near = Mathf.Min(near, (o.p - c).magnitude - o.r); far = Mathf.Max(far, (o.p - c).magnitude + o.r); wayNear = Mathf.Min(wayNear, WayOut(o.p) - o.r); }
-        Physics.SyncTransforms(); int shut = 0; for (int i = 0; i < 2000; i++) { float y = 1f - 2f * (i + 0.5f) / 2000, q = Mathf.Sqrt(1f - y * y), g = i * 2.39996323f; var d = new Vector3(Mathf.Cos(g) * q, y, Mathf.Sin(g) * q); foreach (var h in Physics.SphereCastAll(c + d * 850f, 3f, -d, 850f - portalR)) if (h.collider.transform.IsChildOf(root.transform)) { shut++; break; } }
+        Physics.SyncTransforms(); int shut = 0; for (int i = 0; i < 2000; i++) { float y = 1f - 2f * (i + 0.5f) / 2000, q = Mathf.Sqrt(1f - y * y), g = i * 2.39996323f; var d = new Vector3(Mathf.Cos(g) * q, y, Mathf.Sin(g) * q); foreach (var h in Physics.SphereCastAll(c + d * 1200f, 3f, -d, 1200f - portalR)) if (h.collider.transform.IsChildOf(root.transform)) { shut++; break; } }
         Debug.Log($"[AsteroidField] rocks bar the straight way to the centre from {shut / 20f:F0}% of all sides");
-        var ring = new int[7]; foreach (var o in done) ring[Mathf.Min(6, (int)((o.p - c).magnitude / 100f) - 1)]++; Debug.Log("[AsteroidField] rocks at 100-200, 200-300 ... m: " + string.Join(", ", ring));
+        var ring = new int[10]; foreach (var o in done) ring[Mathf.Min(9, (int)((o.p - c).magnitude / 100f) - 1)]++; Debug.Log("[AsteroidField] rocks at 100-200, 200-300 ... m: " + string.Join(", ", ring));
         Debug.Log($"[AsteroidField] {done.Count} asteroids in {tries} tries; nearest to the portal's centre {near:F0} m, farthest {far:F0} m (portal {portalR:F0} m), to the way out of a hangar {wayNear:F0} m. The scene is not saved.");
     }
 
