@@ -1,6 +1,7 @@
 using UnityEngine;
 
 // Slow tumbling of the asteroids while the game runs: every rock has its own axis and speed, big ones turn slower.
+// Only the rocks in front of the camera turn, the far ones in every 4th frame: a moving rock costs time, and nobody sees the others.
 // Added at start to every rock of the "Asteroid field" (the scene file is not changed). To change the speed of all: Speed.
 [DisallowMultipleComponent]
 public class AsteroidSpin : MonoBehaviour
@@ -11,12 +12,17 @@ public class AsteroidSpin : MonoBehaviour
     public Vector3 axis = Vector3.up;            // world, stays put
     public float degreesPerSecond;
 
-    public Vector3 Spin => axis * degreesPerSecond;      // deg/s, for the collisions
+    const float Near = 250f; const int FarEvery = 4;      // m from the camera; frames
+    float radius; bool turns; int turn; static float[] owed = new float[FarEvery];
+    static readonly System.Collections.Generic.List<AsteroidSpin> rocks = new System.Collections.Generic.List<AsteroidSpin>();
+
+    public Vector3 Spin => turns ? axis * degreesPerSecond : Vector3.zero;      // deg/s, for the collisions
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void AutoAdd()
     {
         var field = GameObject.Find("Asteroid field"); if (field == null) return;
+        rocks.Clear(); field.AddComponent<Turner>();
         int n = 0; float slow = 1e9f, fast = 0f;
         foreach (Transform t in field.transform)
         {
@@ -30,10 +36,29 @@ public class AsteroidSpin : MonoBehaviour
             // a moving collider needs a kinematic body
             var rb = t.GetComponent<Rigidbody>(); if (rb == null) rb = t.gameObject.AddComponent<Rigidbody>();
             rb.isKinematic = true; rb.useGravity = false;
+            s.radius = c.bounds.extents.magnitude; s.turn = n % FarEvery; rocks.Add(s);
             n++; slow = Mathf.Min(slow, s.degreesPerSecond); fast = Mathf.Max(fast, s.degreesPerSecond);
         }
         Debug.Log($"[AsteroidSpin] {n} asteroids turn, {slow:F1} to {fast:F1} deg/s.");
     }
 
-    void Update() { transform.Rotate(axis, degreesPerSecond * Time.deltaTime, Space.World); }
+    // one script for all rocks
+    class Turner : MonoBehaviour
+    {
+        void Update()
+        {
+            int now = Time.frameCount % FarEvery; float dt = Time.deltaTime;
+            for (int i = 0; i < FarEvery; i++) owed[i] += dt;
+            float far = owed[now]; owed[now] = 0f;
+            foreach (var r in rocks)
+            {
+                if (r == null) continue;
+                var t = r.transform; Vector3 p = t.position;
+                r.turns = CameraSight.Sees(p, r.radius); if (!r.turns) continue;
+                bool near = (p - CameraSight.Eye).sqrMagnitude < (Near + r.radius) * (Near + r.radius);
+                if (near) t.Rotate(r.axis, r.degreesPerSecond * dt, Space.World);
+                else if (r.turn == now) t.Rotate(r.axis, r.degreesPerSecond * far, Space.World);
+            }
+        }
+    }
 }
