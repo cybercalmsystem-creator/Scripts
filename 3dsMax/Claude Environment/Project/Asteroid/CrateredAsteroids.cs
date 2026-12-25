@@ -222,7 +222,7 @@ static class Program
     static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
     static V Px(float x, float y) { float a = (x - 205) / 180f, b = (197 - y) / 180f, q = a * a + b * b; if (q > 0.97f) { float k = MathF.Sqrt(0.97f / q); a *= k; b *= k; q = 0.97f; } return new V(a, b, MathF.Sqrt(1 - q)); }
-    static List<Crater> Reference()
+    internal static List<Crater> Reference()
     {
         // the craters of the picture: place and half axes in its pixels, turn in degrees
         var t = new float[,] { { 190, 123, 35, 29, 0 }, { 208, 186, 47, 31, -8 }, { 317, 127, 34, 31, 60 }, { 301, 255, 28, 25, 90 }, { 262, 229, 19, 14, 80 }, { 305, 306, 24, 17, 40 }, { 247, 321, 21, 16, 10 }, { 247, 278, 15, 13, 90 },
@@ -240,7 +240,7 @@ static class Program
 
     static readonly float[][] Tints = { new[] { 0.50f, 0.445f, 0.37f }, new[] { 0.42f, 0.41f, 0.39f }, new[] { 0.34f, 0.30f, 0.26f }, new[] { 0.44f, 0.34f, 0.25f }, new[] { 0.20f, 0.195f, 0.20f }, new[] { 0.54f, 0.51f, 0.46f }, new[] { 0.40f, 0.285f, 0.215f }, new[] { 0.36f, 0.375f, 0.40f } };
 
-    static Look Variation(int n)
+    internal static Look Variation(int n)
     {
         if (n == 0) return new Look { keepFront = true, size = 1100, ax = 0.99f, ay = 1.04f, az = 0.98f, planes = 13, cut = 0.17f, lumps = 0.11f, lumpFreq = 1.25f, big = 6, mid = 40, small = 420, tiny = 1500, deep = 1.25f, dark = 0.93f, rough = 1.25f, ridges = 1.15f, tint = new[] { 0.50f, 0.445f, 0.37f } };
         string[] kinds = { "round", "potato", "faceted", "lobes", "broken", "flat", "porous", "long", "smooth", "ragged" };
@@ -262,10 +262,10 @@ static class Program
         return l;
     }
 
-    static float ToSrgb(float x) => x <= 0.0031308f ? x * 12.92f : 1.055f * MathF.Pow(x, 1 / 2.4f) - 0.055f;
-    static byte B(float x) => (byte)Math.Clamp((int)(x * 255 + 0.5f), 0, 255);
+    internal static float ToSrgb(float x) => x <= 0.0031308f ? x * 12.92f : 1.055f * MathF.Pow(x, 1 / 2.4f) - 0.055f;
+    internal static byte B(float x) => (byte)Math.Clamp((int)(x * 255 + 0.5f), 0, 255);
 
-    static void Png(string path, int w, int h, byte[] rgb)
+    internal static void Png(string path, int w, int h, byte[] rgb)
     {
         using var fs = File.Create(path); fs.Write(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 });
         uint[] tab = new uint[256]; for (uint i = 0; i < 256; i++) { uint c = i; for (int k = 0; k < 8; k++) c = (c & 1) != 0 ? 0xEDB88320 ^ (c >> 1) : c >> 1; tab[i] = c; }
