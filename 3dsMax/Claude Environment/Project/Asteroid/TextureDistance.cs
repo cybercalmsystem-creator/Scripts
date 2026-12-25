@@ -16,6 +16,10 @@ public static class TextureDistance
     static readonly string[] Folders = { "Assets/Angar", "Assets/Asteroids", "Assets/Big_Ship", "Assets/Portal", "Assets/Ships" };
     const int BudgetMb = 1024, SmallestLevel = 5;       // limit for all textures, more than the game needs: near objects are never cut; far objects go down to 1/32 of the size
 
+    // larger ones (portal, big_ship, the ship itself) stay in the memory: loading one again took 30 ms, a jerk in the fight.
+    // The graphics card still draws them in a smaller size when they are far away.
+    const int Largest = 1024;
+
     static TextureDistance() { if (!Application.isBatchMode) EditorApplication.delayCall += () => { if (!File.Exists(Order) || EditorApplication.isPlayingOrWillChangePlaymode) return; File.Delete(Order); Apply(); }; }
 
     [MenuItem("Tools/Space of War/Texture Quality By Distance")]
@@ -29,8 +33,9 @@ public static class TextureDistance
             {
                 string path = AssetDatabase.GUIDToAssetPath(guid);
                 if (!(AssetImporter.GetAtPath(path) is TextureImporter ti)) continue;
-                all++; if (ti.streamingMipmaps && ti.mipmapEnabled) continue;
-                ti.mipmapEnabled = true; ti.streamingMipmaps = true; ti.SaveAndReimport(); changed++;
+                var t = AssetDatabase.LoadAssetAtPath<Texture2D>(path); bool stream = t == null || Mathf.Max(t.width, t.height) <= Largest;
+                all++; if (ti.streamingMipmaps == stream && ti.mipmapEnabled) continue;
+                ti.mipmapEnabled = true; ti.streamingMipmaps = stream; ti.SaveAndReimport(); changed++;
             }
         }
         finally { AssetDatabase.StopAssetEditing(); }
@@ -56,6 +61,6 @@ public static class TextureDistance
             l.FindPropertyRelative("streamingMipmapsMemoryBudget").floatValue = BudgetMb; l.FindPropertyRelative("streamingMipmapsMaxLevelReduction").intValue = SmallestLevel;
         }
         q.ApplyModifiedProperties(); AssetDatabase.SaveAssets();
-        Debug.Log($"[TextureDistance] {all} textures, {changed} switched on; meshes measured {meshes}, without a size {blind}:{sb}; in play mode {EditorSettings.enableTextureStreamingInPlayMode}; active {QualitySettings.streamingMipmapsActive}, budget {QualitySettings.streamingMipmapsMemoryBudget} MB, down to level {QualitySettings.streamingMipmapsMaxLevelReduction}");
+        Debug.Log($"[TextureDistance] {all} textures, {changed} changed; meshes measured {meshes}, without a size {blind}:{sb}; in play mode {EditorSettings.enableTextureStreamingInPlayMode}; active {QualitySettings.streamingMipmapsActive}, budget {QualitySettings.streamingMipmapsMemoryBudget} MB, down to level {QualitySettings.streamingMipmapsMaxLevelReduction}");
     }
 }
