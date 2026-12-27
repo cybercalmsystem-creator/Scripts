@@ -1,20 +1,19 @@
-// The stone ring asteroid, made from one picture of it (front view). The outline is measured, the front relief is found from the light and
-// shade of the picture (shape from shading), the back is made of the same relief turned along the ring, fine cracks and grain are added.
-// Usage: RingAsteroid <picture.bgr (1536 x 1024, 24 bit)> <out folder> [look: only the detailed surface and its pictures]
-// Needs CrateredAsteroids.cs (vectors, noise, png). See RingLowPoly.cs for the light mesh and the baked pictures.
+// The stone ring asteroid. The outline and the large lumps come from a picture of it (front view, 1536 x 1024, 24 bit): the lumps are found from
+// light and shade. The relief and the colour of the stone come from a seamless picture of rock (RockTile.cs), laid round the body in pieces that
+// are shifted and turned over, so that it does not repeat. Needs CrateredAsteroids.cs (vectors, noise, png), RockTile.cs. See RingLowPoly.cs for the light mesh and the baked pictures.
 using System;
 using System.IO;
 using System.Threading.Tasks;
 
 class RingRock
 {
-    public const int NT = 3072, NP = 1024;          // points around the ring and around its body
-    const int W = 1536, H = 1024, MF = 128;          // the picture; relief points across the front
+    public const int NT = 12288, NP = 1024;          // points around the ring and around its body
+    const int W = 1536, H = 1024, MF = 32, NF = 768;          // the picture; relief points across the front
     public const float Unit = 470f;                  // picture points in one unit (about the outer radius)
     public V[] P = new V[NT * NP], N = new V[NT * NP], Col = new V[NT * NP]; public float[] Ao;
     public float[] Mid = new float[NT], Half = new float[NT], Lift = new float[NT];
     public static float Deep = 0.80f, Bend = 7f, Thick = 0.05f; const float Even = 0.66f, Mean = 0.52f; readonly float[] lum = new float[W * H]; readonly V[] rgb = new V[W * H]; float cx, cy; V light;
-    float[] hf;                                      // relief of the front, NT x (MF + 1): height / half width / sin
+    float[] hf;                                      // relief of the front, NF x (MF + 1): height / half width / sin
 
     static int Wrap(int i, int n) => ((i % n) + n) % n;
     static float Lin(float g) => g <= 0.04045f ? g / 12.92f : MathF.Pow((g + 0.055f) / 1.055f, 2.4f);
@@ -22,11 +21,12 @@ class RingRock
     static float Sample(float[] a, float x, float y) { x = Math.Clamp(x, 0, W - 1.01f); y = Math.Clamp(y, 0, H - 1.01f); int i = (int)x, j = (int)y; x -= i; y -= j; int k = j * W + i; return (a[k] * (1 - x) + a[k + 1] * x) * (1 - y) + (a[k + W] * (1 - x) + a[k + W + 1] * x) * y; }
     V Sample(float x, float y) { x = Math.Clamp(x, 0, W - 1.01f); y = Math.Clamp(y, 0, H - 1.01f); int i = (int)x, j = (int)y; x -= i; y -= j; int k = j * W + i; return (rgb[k] * (1 - x) + rgb[k + 1] * x) * (1 - y) + (rgb[k + W] * (1 - x) + rgb[k + W + 1] * x) * y; }
 
-    public RingRock(string file)
+    readonly RockTile tile; public static float Amp = 0.0062f, Mass = 1.15f, Bright = 0.135f;
+    public RingRock(string file, string rock)
     {
         var b = File.ReadAllBytes(file); var grey = new float[W * H];
         for (int i = 0; i < W * H; i++) { rgb[i] = new V(Lin(b[i * 3 + 2] / 255f), Lin(b[i * 3 + 1] / 255f), Lin(b[i * 3] / 255f)); lum[i] = rgb[i].x * 0.3f + rgb[i].y * 0.59f + rgb[i].z * 0.11f; grey[i] = (b[i * 3] + b[i * 3 + 1] + b[i * 3 + 2]) / 765f; }
-        Outline(grey); Relief(); Build();
+        tile = new RockTile(rock); Outline(grey); Relief(); Build();
     }
 
     void Outline(float[] grey)
@@ -42,7 +42,7 @@ class RingRock
             });
             if (pass == 0) { double ex = 0, ey = 0; for (int i = 0; i < NT; i++) { float t = i * MathF.Tau / NT, m = (a[i] + o[i]) / 2; ex += m * MathF.Cos(t); ey += m * MathF.Sin(t); } cx += (float)(2 * ex / NT); cy -= (float)(2 * ey / NT); }
         }
-        float mn = 1e9f, mx = 0, av = 0; for (int i = 0; i < NT; i++) { float m = 0, h = 0, w = 0; for (int k = -5; k <= 5; k++) { float g = MathF.Exp(-k * k / 9f); int j = Wrap(i + k, NT); m += g * (a[j] + o[j]) / 2; h += g * (o[j] - a[j]) / 2; w += g; } Mid[i] = m / w; Half[i] = h / w; mn = MathF.Min(mn, Half[i]); mx = MathF.Max(mx, Half[i]); av += Mid[i] / NT; }
+        float mn = 1e9f, mx = 0, av = 0; for (int i = 0; i < NT; i++) { float m = 0, h = 0, w = 0; for (int k = -170; k <= 170; k++) { float g = MathF.Exp(-k * k / 6400f); int j = Wrap(i + k, NT); m += g * (a[j] + o[j]) / 2; h += g * (o[j] - a[j]) / 2; w += g; } Mid[i] = m / w; Half[i] = h / w; mn = MathF.Min(mn, Half[i]); mx = MathF.Max(mx, Half[i]); av += Mid[i] / NT; }
         Console.WriteLine($"ring: middle {cx:F1} {cy:F1}, radius {av:F1}, half width {mn:F1}..{mx:F1} picture points");
     }
 
@@ -54,7 +54,7 @@ class RingRock
         float[] z = null; int pt = 0, pm = 0; double k0 = 0, k1 = 0;
         for (int level = 0; level < 4; level++)
         {
-            int T = 384 << level, M = 16 << level; if (T > NT) break; var X = new float[T * (M + 1)]; var Y = new float[X.Length]; var Hw = new float[T]; var want = new float[X.Length]; var hh = new float[X.Length]; int st = NT / T;
+            int T = 384 << level, M = 16 << level; if (T > NF) break; var X = new float[T * (M + 1)]; var Y = new float[X.Length]; var Hw = new float[T]; var want = new float[X.Length]; var hh = new float[X.Length]; int st = NT / T;
             for (int i = 0; i < T; i++)
             {
                 float m = 0, h = 0; for (int k = -st / 2; k <= st / 2; k++) { int q = Wrap(i * st + k, NT); m += Mid[q]; h += Half[q]; } m /= st / 2 * 2 + 1; h /= st / 2 * 2 + 1; Hw[i] = h; float t = i * MathF.Tau / T;
@@ -113,65 +113,48 @@ class RingRock
     // smooth between the points, for the fine surface
     float Front(float i, float f)
     {
-        float y = Math.Clamp(f / MathF.PI, 0, 1) * MF; int j = Math.Clamp((int)y, 0, MF - 1); y -= j; int a = (int)MathF.Floor(i); float x = i - a;
-        float Row(int r, int q) { q = q < 0 ? -q : q > MF ? 2 * MF - q : q; return hf[Wrap(r, NT) * (MF + 1) + q]; }
+        float y = Math.Clamp(f / MathF.PI, 0, 1) * MF; int j = Math.Clamp((int)y, 0, MF - 1); y -= j; i *= NF / (float)NT; int a = (int)MathF.Floor(i); float x = i - a;
+        float Row(int r, int q) { q = q < 0 ? -q : q > MF ? 2 * MF - q : q; return hf[Wrap(r, NF) * (MF + 1) + q]; }
         float Cub(float p0, float p1, float p2, float p3, float t) => p1 + 0.5f * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0)));
-        float C(int r) => Cub(Row(r, j - 1), Row(r, j), Row(r, j + 1), Row(r, j + 2), y); return x < 1e-4f ? C(a) : C(a) * (1 - x) + C(a + 1) * x;
+        float C(int r) => Cub(Row(r, j - 1), Row(r, j), Row(r, j + 1), Row(r, j + 2), y); return Cub(C(a - 1), C(a), C(a + 1), C(a + 2), x);
+    }
+
+    // the rock picture round the body: pieces, each with its own shift, some turned over; one tile goes round the body, so it closes there
+    const int Pieces = 11; readonly (float u, float v, float fu, float fv)[] piece = new (float, float, float, float)[Pieces];
+    void Lay(float a, float b, out float h, out V c)       // a, b: 0..1 along the ring and round the body
+    {
+        const float Tiles = 7.7f; float x = a * Pieces; int i = (int)MathF.Floor(x); float t = x - i; var p = piece[Wrap(i, Pieces)]; var q = piece[Wrap(i + 1, Pieces)]; float X = (x - i) * Tiles / Pieces;
+        float pu = p.u + X * p.fu, pv = p.v + b * p.fv, qu = q.u + (X - Tiles / Pieces) * q.fu, qv = q.v + b * q.fv; float wave = 0.22f * MathF.Sin(MathF.Tau * (b + p.v)) + 0.1f * MathF.Sin(MathF.Tau * (3 * b + q.u));
+        float m = t + wave * 4 * t * (1 - t); if (m < 0.25f) { h = tile.Height(pu, pv); c = tile.Colour(pu, pv); return; } if (m > 0.75f) { h = tile.Height(qu, qv); c = tile.Colour(qu, qv); return; }
+        float h0 = tile.Height(pu, pv), h1 = tile.Height(qu, qv), k = Smooth(0.25f, 0.75f, m), w = Smooth(-0.35f, 0.35f, (k - 0.5f) * 2.6f + (h1 - h0) * 0.35f * 4 * k * (1 - k)); h = h0 * (1 - w) + h1 * w; c = tile.Colour(pu, pv) * (1 - w) + tile.Colour(qu, qv) * w;      // the higher stone lies on top
     }
 
     void Build()
     {
-        // colours of the picture without its light and shade
-        var paint = new V[NT * (MF + 1)]; double all = 0, sum = 0; V mean = default;
-        var fx = new V[NT * (MF + 1)]; Parallel.For(0, NT, i => { float t = i * MathF.Tau / NT; for (int j = 0; j <= MF; j++) { float f = MathF.PI * j / MF, r = Mid[i] + Half[i] * MathF.Cos(f); fx[i * (MF + 1) + j] = new V(r * MathF.Cos(t), r * MathF.Sin(t), hf[i * (MF + 1) + j] * MathF.Sin(f) * Half[i]); } });
-        for (int i = 0; i < NT; i++) for (int j = 0; j <= MF; j++)
-        {
-            int o = i * (MF + 1) + j; int j0 = Math.Max(0, j - 1), j1 = Math.Min(MF, j + 1); V n = V.Cross(fx[Wrap(i + 1, NT) * (MF + 1) + j] - fx[Wrap(i - 1, NT) * (MF + 1) + j], fx[i * (MF + 1) + j1] - fx[i * (MF + 1) + j0]).Norm; float s = MathF.Max(0, (V.Dot(n, light) + 0.25f) / 1.25f);
-            float f = MathF.PI * j / MF, r = Mid[i] + (Half[i] - 5f) * MathF.Cos(f), t = i * MathF.Tau / NT; V c = Sample(cx + r * MathF.Cos(t), cy - r * MathF.Sin(t)); float lit = 0.035f + 0.30f * s, l = c.x * 0.3f + c.y * 0.59f + c.z * 0.11f; float k = MathF.Pow(Math.Clamp(l / lit, 0.3f, 2.2f), 0.95f); paint[o] = c * (k / MathF.Max(l, 1e-4f)); double w = MathF.Sin(f); sum += w * k; all += w; mean += c * (float)(w / Math.Max(l, 1e-4)); 
-        }
-        float avg = (float)(sum / all); mean = mean * (float)(1 / all); Console.WriteLine($"colour of the stone {mean.x:F3} {mean.y:F3} {mean.z:F3}, brightness kept {avg:F2}");
-        for (int o = 0; o < paint.Length; o++) paint[o] = paint[o] * (1 / avg);
-        V Paint(float i, float f) { float y = Math.Clamp(f / MathF.PI, 0, 1) * MF; int j = Math.Clamp((int)y, 0, MF - 1); y -= j; int a = (int)MathF.Floor(i); float x = i - a; int p = Wrap(a, NT) * (MF + 1) + j, q = Wrap(a + 1, NT) * (MF + 1) + j; return (paint[p] * (1 - y) + paint[p + 1] * y) * (1 - x) + (paint[q] * (1 - y) + paint[q + 1] * y) * x; }
-
-        for (int i = 0; i < NT; i++) { float t = i * MathF.Tau / NT; V d = new V(MathF.Cos(t), MathF.Sin(t), 0); Lift[i] = Half[i] * (0.34f * Asteroid.Noise(d * 2.7f + new V(5, 8, 3)) + 0.42f * Asteroid.Noise(d * 7.3f + new V(1, 9, 4)) + 0.2f * Asteroid.Noise(d * 17f)); }
-        var fine = new float[NT * NP]; const float turn = 0.37f * NT;
+        // only the large lumps of the ring stay
+        var soft = new float[hf.Length]; Parallel.For(0, NF, i => { for (int j = 0; j <= MF; j++) { float v = 0, w = 0; for (int a = -16; a <= 16; a++) for (int b = -3; b <= 3; b++) { float g = MathF.Exp(-a * a / 90f - b * b / 4f); int q = j + b; q = q < 0 ? -q : q > MF ? 2 * MF - q : q; v += g * hf[Wrap(i + a, NF) * (MF + 1) + q]; w += g; } soft[i * (MF + 1) + j] = 1 + (v / w - 1) * Mass; } }); hf = soft;
+        var rnd = new Random(41); for (int i = 0; i < Pieces; i++) piece[i] = ((float)rnd.NextDouble(), (float)rnd.NextDouble(), rnd.Next(2) * 2 - 1, rnd.Next(2) * 2 - 1);
+        for (int i = 0; i < NT; i++) { float t = i * MathF.Tau / NT; V d = new V(MathF.Cos(t), MathF.Sin(t), 0); Lift[i] = Half[i] * (0.34f * Asteroid.Noise(d * 2.7f + new V(5, 8, 3)) + 0.42f * Asteroid.Noise(d * 7.3f + new V(1, 9, 4))); }
+        const float turn = 0.37f * NT;
         Parallel.For(0, NT, i =>
         {
             float t = i * MathF.Tau / NT, ct = MathF.Cos(t), st = MathF.Sin(t);
             for (int j = 0; j < NP; j++)
             {
-                float f = MathF.Tau * j / NP, c = MathF.Cos(f), s = MathF.Sin(f), h; V col;
-                if (s >= 0) { h = Front(i, f); col = Paint(i, f); }
-                else
-                {
-                    float g = MathF.Tau - f, far = Smooth(0.0f, 0.42f, MathF.Min(g, MathF.PI - g)); float other = -i + turn; h = Front(i, g) * (1 - far) + Front(other, g) * far; col = Paint(i, g) * (1 - far) + Paint(other, g) * far;
-                }
-                float r = Mid[i] + Half[i] * c, z = Half[i] * h * s + Lift[i]; P[i * NP + j] = new V(r * ct, r * st, z) * (1 / Unit); Col[i * NP + j] = col;
+                float f = MathF.Tau * j / NP, c = MathF.Cos(f), s = MathF.Sin(f), h; if (s >= 0) h = Front(i, f); else { float g = MathF.Tau - f, far = Smooth(0.0f, 0.42f, MathF.Min(g, MathF.PI - g)); h = Front(i, g) * (1 - far) + Front(-i + turn, g) * far; }
+                float r = Mid[i] + Half[i] * c, z = Half[i] * h * s + Lift[i]; P[i * NP + j] = new V(r * ct, r * st, z) * (1 / Unit);
             }
         });
         Normals();
-        // cracks and grain, finer than the picture shows
-        var Q = new V[P.Length];
         Parallel.For(0, NT, i =>
         {
             for (int j = 0; j < NP; j++)
             {
-                int o = i * NP + j; V p = P[o] + new V(3, 7, 5); float a = 0.0030f, fr = 26f, g = 0, sum2 = 0, sig = 1, wall = Smooth(0.6f, 0.2f, MathF.Abs(N[o].z)) * Smooth(0.12f, 0.6f, MathF.Abs(MathF.Sin(MathF.Tau * j / NP))); { float R(V q) { float e = MathF.Abs(Asteroid.Noise(q)); return 0.25f - e; } if (wall > 0) sum2 = wall * (0.050f * R(p * 7.5f) + 0.026f * R(p * 15f + new V(4, 4, 9))); } V pw = p + new V(Asteroid.Noise(p * 14f), Asteroid.Noise(p * 14f + new V(9, 0, 0)), Asteroid.Noise(p * 14f + new V(0, 9, 0))) * 0.012f;
-                for (int k = 0; k < 6; k++) { float n = Asteroid.Noise(pw * fr + new V(k * 11.3f, k * 5.7f, k * 3.1f)), rg = 1 - MathF.Min(1, MathF.Abs(n) * 2.2f); rg *= rg; sum2 += (n * 0.6f - (rg - 0.35f) * 0.45f) * a * sig; g += n * 0.4f - (rg > 0.8f ? (rg - 0.8f) * 1.6f : 0) * 0.6f; sig = Math.Clamp(1.3f - rg * 0.7f, 0.5f, 1.3f); a *= 0.55f; fr *= 1.95f; }
-                Q[o] = P[o] + N[o] * sum2; fine[o] = g;
+                int o = i * NP + j; float a = i / (float)NT, b = j / (float)NP; Lay(a, b, out float h, out V c); float h2 = tile.Height(a * 31, b * 4 + 0.37f); V c2 = tile.Colour(a * 31, b * 4 + 0.37f); float l2 = c2.x * 0.3f + c2.y * 0.59f + c2.z * 0.11f;
+                Col[o] = c * (Bright * (0.72f + 0.28f * MathF.Min(l2, 3f))); N[o] = P[o] + N[o] * (Amp * h + Amp * 0.10f * h2);
             }
         });
-        P = Q; Normals(); Shade();
-        // worn edges are lighter, hollows darker
-        Parallel.For(0, NT, i =>
-        {
-            for (int j = 0; j < NP; j++)
-            {
-                int o = i * NP + j; float edge = 0; foreach (int k in new[] { 3, 7 }) { V p = P[o], n = N[o]; void E(int a, int b) { V d = P[Wrap(i + a, NT) * NP + Wrap(j + b, NP)] - p; edge -= V.Dot(d, n) / MathF.Max(1e-5f, d.Len); } E(k, 0); E(-k, 0); E(0, k * 2); E(0, -k * 2); }
-                edge *= 0.125f; float bright = 1 + Math.Clamp(edge * 1.5f, -0.25f, 0.55f), warm = 1 + 0.05f * Asteroid.Noise(P[o] * 9f) + MathF.Max(0, edge) * 0.12f; V c = Col[o]; float k2 = 0.235f * bright * Math.Clamp(1 + 0.16f * fine[o], 0.55f, 1.4f); { float steep = Smooth(0.5f, 0.2f, MathF.Abs(N[o].z)) * 0.4f, m = 1 + 0.45f * Asteroid.Noise(P[o] * 22f) + 0.35f * Asteroid.Noise(P[o] * 47f) + 0.3f * Asteroid.Noise(P[o] * 95f); c = c * (1 - steep) + new V(1.02f, 0.99f, 0.955f) * (0.86f * m * steep); }
-                Col[o] = new V(Math.Clamp(c.x * k2 * warm, 0.01f, 0.8f), Math.Clamp(c.y * k2, 0.01f, 0.8f), Math.Clamp(c.z * k2 / warm, 0.01f, 0.8f));
-            }
-        });
+        (P, N) = (N, P); Normals(); Shade();
     }
     void Normals() => Parallel.For(0, NT, i => { int u = Wrap(i - 1, NT) * NP, d = Wrap(i + 1, NT) * NP, a = i * NP; for (int j = 0; j < NP; j++) { int l = (j + NP - 1) % NP, r = (j + 1) % NP; N[a + j] = V.Cross(P[d + j] - P[u + j], P[a + r] - P[a + l]).Norm; } });
 
@@ -185,7 +168,7 @@ class RingRock
     void Shade()
     {
         table = new float[RT * RA]; Parallel.For(0, RT, i => { int s = i * NT / RT; var got = new float[RA]; for (int j = 0; j < NP; j++) { V p = P[s * NP + j], q = P[s * NP + (j + 1) % NP]; float px = MathF.Sqrt(p.x * p.x + p.y * p.y) - Mid[s] / Unit, py = p.z - Lift[s] / Unit; int k = (int)MathF.Round(MathF.Atan2(py, px) / MathF.Tau * RA); k = Wrap(k, RA); got[k] = MathF.Max(got[k], MathF.Sqrt(px * px + py * py)); } for (int k = 0; k < RA; k++) { if (got[k] == 0) { int a = 1; while (got[Wrap(k - a, RA)] == 0) a++; int b = 1; while (got[Wrap(k + b, RA)] == 0) b++; table[i * RA + k] = (got[Wrap(k - a, RA)] * b + got[Wrap(k + b, RA)] * a) / (a + b); } else table[i * RA + k] = got[k]; } });
-        const int st = 4; int T = NT / st, M = NP / st; var low = new float[T * M]; var rays = new V[40]; for (int i = 0; i < rays.Length; i++) { float r = MathF.Sqrt((i + 0.5f) / rays.Length), h = i * 2.39996f; rays[i] = new V(r * MathF.Cos(h), r * MathF.Sin(h), MathF.Sqrt(1 - r * r)); }
+        const int st = 8; int T = NT / st, M = NP / st; var low = new float[T * M]; var rays = new V[40]; for (int i = 0; i < rays.Length; i++) { float r = MathF.Sqrt((i + 0.5f) / rays.Length), h = i * 2.39996f; rays[i] = new V(r * MathF.Cos(h), r * MathF.Sin(h), MathF.Sqrt(1 - r * r)); }
         Parallel.For(0, T, i => { for (int j = 0; j < M; j++) { int o = i * st * NP + j * st; V p = P[o], n = N[o], a = V.Cross(n, MathF.Abs(n.y) < 0.9f ? new V(0, 1, 0) : new V(1, 0, 0)).Norm, b = V.Cross(n, a); int open = 0; foreach (var y in rays) { V d = a * y.x + b * y.y + n * y.z; bool free = true; for (float t = 0.006f; t < 0.16f; t *= 1.4f) if (Outside(p + n * 0.003f + d * t) < 0) { free = false; break; } if (free) open++; } low[i * M + j] = open / (float)rays.Length; } });
         Ao = new float[NT * NP]; Parallel.For(0, NT, i => { float x = i / (float)st; int a = (int)x; x -= a; int b = (a + 1) % T; for (int j = 0; j < NP; j++) { float y = j / (float)st; int c = (int)y; y -= c; int d = (c + 1) % M; Ao[i * NP + j] = (low[a * M + c] * (1 - y) + low[a * M + d] * y) * (1 - x) + (low[b * M + c] * (1 - y) + low[b * M + d] * y) * x; } });
     }

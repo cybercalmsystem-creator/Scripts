@@ -1,6 +1,6 @@
 // The light mesh of the stone ring for 3ds Max and Unity: three levels of detail fitted to the detailed surface (RingRock.cs),
 // one picture for all of them: colour with baked shade and a normal map (OpenGL, Y+). The picture holds the ring as three strips, each a third.
-// Usage: RingLowPoly <picture.bgr> <out folder> [triangles of the levels, 480 220 110]
+// Usage: RingLowPoly <ring picture.bgr> <out folder> <seamless rock.bgr> [triangles of the levels, 720 300 150]
 // Writes asteroid_ring.mesh (read by AsteroidSetup.cs in Unity), asteroid_ring.obj, _LOD1.obj, _LOD2.obj, asteroid_ring_highpoly.obj, _albedo.png, _normal.png.
 using System;
 using System.Collections.Generic;
@@ -158,7 +158,7 @@ class RingLow
 
     static void Main(string[] arg)
     {
-        var w = System.Diagnostics.Stopwatch.StartNew(); string dir = arg[1]; Directory.CreateDirectory(dir); var r = new RingRock(arg[0]); Console.WriteLine($"rock {w.Elapsed.TotalSeconds:F1} s"); var m = new RingLow(r); var lods = new List<Lod>(); int[] want = arg.Length > 2 ? Array.ConvertAll(arg[2..], int.Parse) : new[] { 480, 220, 110 };
+        var w = System.Diagnostics.Stopwatch.StartNew(); string dir = arg[1]; Directory.CreateDirectory(dir); var r = new RingRock(arg[0], arg[2]); Console.WriteLine($"rock {w.Elapsed.TotalSeconds:F1} s"); var m = new RingLow(r); var lods = new List<Lod>(); int[] want = arg.Length > 3 ? Array.ConvertAll(arg[3..], int.Parse) : new[] { 720, 300, 150 };
         foreach (int n in want) { m.Down(n); var l = m.Level(); m.Frames(l, lods.Count == 0 ? null : lods[0]); lods.Add(l); Console.WriteLine($"{l.tri.Count} triangles, {Points(l, out _, out _).Count} points in the picture; off the surface {l.Rms * Size * 0.0254f:F2} m, worst {l.Worst * Size * 0.0254f:F2} m; {w.Elapsed.TotalSeconds:F1} s"); }
         m.Bake(lods[0], out var alb, out var nm); Program.Png(Path.Combine(dir, Name + "_albedo.png"), T, T, alb); Program.Png(Path.Combine(dir, Name + "_normal.png"), T, T, nm); Mesh(lods, Path.Combine(dir, Name + ".mesh")); for (int i = 0; i < lods.Count; i++) Obj(lods[i], dir, Name + (i == 0 ? "" : "_LOD" + i)); HighObj(r, dir); Console.WriteLine($"baked {w.Elapsed.TotalSeconds:F1} s");
         string pv = Path.Combine(dir, "preview"); Directory.CreateDirectory(pv); View.Rock(r, pv);
