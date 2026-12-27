@@ -8,7 +8,8 @@ Shader "SpaceOfWar/Hex Sphere"
         [NoScaleOffset] [Normal] _BumpMap ("Normals", 2D) = "bump" {}
         [NoScaleOffset] _MaskMap ("R metal, G shade, B way to the seam, A smoothness", 2D) = "white" {}
         _BaseColor ("Tint of the metal", Color) = (0.94, 0.97, 1.0, 1)
-        _Chrome ("Brightness of the studio reflected in the chrome", Range(0, 2)) = 0.8
+        [NoScaleOffset] _Sky ("Sky seen in the chrome (made from the skybox)", Cube) = "black" {}
+        _Chrome ("Brightness of the sky in the chrome", Range(0, 4)) = 1
         [Header(Light)]
         _Glow ("Colour of the light", Color) = (0.10, 0.72, 1.0, 1)
         _Core ("Colour of the brightest places", Color) = (0.62, 0.98, 1.0, 1)
@@ -28,7 +29,7 @@ Shader "SpaceOfWar/Hex Sphere"
         #pragma target 3.5
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "HexSphere.hlsl"
-        TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap); TEXTURE2D(_BumpMap); SAMPLER(sampler_BumpMap); TEXTURE2D(_MaskMap); SAMPLER(sampler_MaskMap);
+        TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap); TEXTURE2D(_BumpMap); SAMPLER(sampler_BumpMap); TEXTURE2D(_MaskMap); SAMPLER(sampler_MaskMap); TEXTURECUBE(_Sky); SAMPLER(sampler_Sky);
         CBUFFER_START(UnityPerMaterial)
             half4 _BaseColor, _Glow, _Core; half _Chrome, _Seam, _Uneven, _Cell, _Chance, _Seconds, _Halo; float _Moment;
         CBUFFER_END
@@ -89,8 +90,9 @@ Shader "SpaceOfWar/Hex Sphere"
                 d.shadowCoord = TransformWorldToShadowCoord(i.positionWS); d.bakedGI = SampleSH(n); d.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS); d.shadowMask = 1;
                 SurfaceData s = (SurfaceData)0;
                 s.albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv).rgb * _BaseColor.rgb; s.metallic = mask.r; s.smoothness = mask.a; s.occlusion = mask.g; s.normalTS = nTS; s.alpha = 1; s.emission = light;
-                // chrome needs something to reflect, and space is black: a studio around the sphere. Where the sphere itself shines, it shows less
-                s.emission += s.albedo * mask.g * HexStudio(reflect(-d.viewDirectionWS, n)) * (_Chrome * (1.0 - min(1.0, 1.6 * exp(-way / 0.045))) * (1.0 - 0.85 * i.pulse * panel));
+                // the chrome is a mirror of the skybox itself, sharper than the reflection of the scene, which it replaces (occlusion 0). Where the sphere shines, it shows less
+                half3 sky = SAMPLE_TEXTURECUBE_BIAS(_Sky, sampler_Sky, reflect(-d.viewDirectionWS, n), (1.0 - mask.a) * 5.0).rgb;
+                s.occlusion = 0; s.emission += s.albedo * mask.g * sky * (_Chrome * (1.0 - min(1.0, 1.6 * exp(-way / 0.045))) * (1.0 - 0.85 * i.pulse * panel));
                 return half4(UniversalFragmentPBR(d, s).rgb, 1);
             }
             ENDHLSL

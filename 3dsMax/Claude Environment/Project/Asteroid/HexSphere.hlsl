@@ -30,13 +30,4 @@ half HexSeams (float3 dir, float time, float uneven)
     return lerp(1.0, 0.07 + 1.08 * v, uneven);
 }
 
-// the studio in the chrome, the same as HexChrome.osl in 3ds Max: a light floor, a sharp horizon, a dark upper half with three soft boxes
-half HexStudio (float3 r)
-{
-    float h = r.y, e = max(0.006, fwidth(h)), f = frac((atan2(r.z, r.x) / 6.2831853 + 0.5) * 3.0);
-    float low = lerp(0.62, 0.05, smoothstep(0.0, 1.0, -h));
-    float box = smoothstep(0.08, 0.10, f) * (1.0 - smoothstep(0.78, 0.80, f)) * (1.0 - smoothstep(0.250, 0.256, f) * (1.0 - smoothstep(0.270, 0.276, f)));
-    float up = 0.012 + 0.05 * smoothstep(0.75, 1.0, h) + 0.95 * box * smoothstep(0.315 - 2.0 * e, 0.315 + 2.0 * e, h) * (1.0 - smoothstep(0.76 - 3.0 * e, 0.76 + 3.0 * e, h));
-    return lerp(low, up, smoothstep(-e, e, h));
-}
 #endif

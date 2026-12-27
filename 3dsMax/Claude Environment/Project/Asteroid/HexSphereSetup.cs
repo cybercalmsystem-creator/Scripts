@@ -21,7 +21,7 @@ public static class HexSphereSetup
         T Asset<T>(string path, System.Func<T> make) where T : Object { var a = AssetDatabase.LoadAssetAtPath<T>(path); if (a == null) { a = make(); AssetDatabase.CreateAsset(a, path); } return a; }
         var body = Asset(Root + "hex_sphere.mat", () => new Material(Shader.Find("SpaceOfWar/Hex Sphere"))); var glow = Asset(Root + "hex_sphere_glow.mat", () => new Material(Shader.Find("SpaceOfWar/Hex Sphere Glow")));
         Texture2D Pic(string n) => AssetDatabase.LoadAssetAtPath<Texture2D>(Root + "hex_sphere_" + n + ".png");
-        body.SetTexture("_BaseMap", Pic("albedo")); body.SetTexture("_BumpMap", Pic("normal")); body.SetTexture("_MaskMap", Pic("mask")); body.enableInstancing = true; EditorUtility.SetDirty(body);
+        body.SetTexture("_BaseMap", Pic("albedo")); body.SetTexture("_BumpMap", Pic("normal")); body.SetTexture("_MaskMap", Pic("mask")); body.SetTexture("_Sky", Sky()); body.enableInstancing = true; EditorUtility.SetDirty(body);
         var lights = Asset(Root + "hex_sphere_glow.asset", () => new Mesh { name = "hex_sphere_glow" }); int seams = Lights(mesh, lights, radius); EditorUtility.SetDirty(lights);
 
         // the body turns with its collider: hit marks stay on their panels
@@ -33,6 +33,23 @@ public static class HexSphereSetup
         log.AppendLine($"sphere: {mesh.GetIndexCount(0) / 3} triangles, {mesh.vertexCount} points, size {mesh.bounds.size}, radius {radius}; glow: {lights.GetIndexCount(0) / 3} triangles, seams {seams}");
         foreach (var n in new[] { "albedo", "normal", "mask" }) log.AppendLine($"{n}: {Pic(n).width} {Pic(n).format}");
         Check(mesh, radius);
+    }
+
+    // the skybox of the open scene as one cube picture for the chrome; made anew by Build, so run it after the skybox has changed
+    static Cubemap Sky()
+    {
+        const int N = 1024; string path = Root + "hex_sphere_sky.asset"; var old = AssetDatabase.LoadAssetAtPath<Cubemap>(path); if (RenderSettings.skybox == null) { log.AppendLine("no skybox in the open scene"); return old; }
+        var g = new GameObject("sky camera") { hideFlags = HideFlags.HideAndDontSave }; var cam = g.AddComponent<Camera>(); cam.enabled = false; cam.clearFlags = CameraClearFlags.Skybox; cam.cullingMask = 0; cam.fieldOfView = 90; cam.aspect = 1; cam.allowHDR = false; g.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>().renderPostProcessing = false;
+        var rt = new RenderTexture(N, N, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB); cam.targetTexture = rt; var pic = new Texture2D(N, N, TextureFormat.RGB24, false); var cube = new Cubemap(N, TextureFormat.RGB24, true) { name = "hex_sphere_sky", filterMode = FilterMode.Trilinear };
+        var look = new[] { Vector3.right, Vector3.left, Vector3.up, Vector3.down, Vector3.forward, Vector3.back }; var up = new[] { Vector3.up, Vector3.up, Vector3.back, Vector3.forward, Vector3.up, Vector3.up };
+        for (int i = 0; i < 6; i++)
+        {
+            g.transform.rotation = Quaternion.LookRotation(look[i], up[i]); cam.Render(); RenderTexture.active = rt; pic.ReadPixels(new Rect(0, 0, N, N), 0, 0); RenderTexture.active = null;
+            var from = pic.GetPixels(); var to = new Color[from.Length]; for (int y = 0; y < N; y++) System.Array.Copy(from, y * N, to, (N - 1 - y) * N, N); cube.SetPixels(to, (CubemapFace)i);      // the faces of a cube start at the top
+        }
+        cube.Apply(true); cube.SmoothEdges(1); EditorUtility.CompressCubemapTexture(cube, TextureFormat.DXT1, TextureCompressionQuality.Best); cam.targetTexture = null; Object.DestroyImmediate(g); Object.DestroyImmediate(rt); Object.DestroyImmediate(pic);
+        if (old == null) { AssetDatabase.CreateAsset(cube, path); old = cube; } else { EditorUtility.CopySerialized(cube, old); Object.DestroyImmediate(cube); EditorUtility.SetDirty(old); }
+        log.AppendLine($"sky: {RenderSettings.skybox.name}, {N}, {old.format}"); return old;
     }
 
     // the sphere in the middle of the portal's hole. Rocks of the field whose way round the portal leads through it are moved outwards, off the
