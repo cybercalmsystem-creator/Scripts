@@ -2,6 +2,8 @@ using UnityEngine;
 
 // Turns the portal (Assets/Portal/portal.fbx) while the game runs: slowly round its own Z axis, like a wheel, and at the same time
 // it tumbles about the vertical tilted by -45 degrees, against the stone ring round it (RingSpin tumbles about the vertical tilted by +45).
+// The two axes stand at right angles and the portal is a quarter of a turn ahead: so the two always cross each other like the rings
+// of a gyroscope, at 60 to 90 degrees, and never lie in one plane. This holds while both turn equally fast.
 // Added at start to every scene object named "portal" (the scene file is not changed); put on any other object by hand
 // it turns that object round its own Z axis only. Speed in degrees per second, minus = the other way.
 [DisallowMultipleComponent]
@@ -12,6 +14,8 @@ public class PortalSpin : MonoBehaviour
     [Tooltip("Degrees per second of the tumble about the tilted vertical. Minus = against the stone ring, 0 = no tumble.")]
     public float tumblePerSecond = -10f;
     const float Tilt = -45f;                     // degrees from the vertical, leaning along the same side as the asteroid field and the ring
+
+    const float Phase = 90f;                     // degrees of the tumble at the start of the game
 
     public static PortalSpin Instance { get; private set; }      // the portal of the scene, while it tumbles
     public Vector3 Axis { get; private set; }                    // of the tumble; zero = there is none
@@ -58,7 +62,7 @@ public class PortalSpin : MonoBehaviour
             for (int i = 0; i < 120; i++) for (int j = 0; j < 7; j++)
                 if (c.Raycast(new Ray(Centre + rot0 * new Vector3(0f, 0f, Mathf.Lerp(z0, z1, (j + 0.5f) / 7f)), rot0 * Quaternion.Euler(0f, 0f, i * 3f) * Vector3.right), out var h, outer * 1.5f)) hole = Mathf.Min(hole, h.distance);
         if (hole > outer) hole = 0f;
-        Instance = this;
+        transform.rotation = Turned(0.0); Instance = this;
     }
 
     void Update()
@@ -71,7 +75,7 @@ public class PortalSpin : MonoBehaviour
         transform.rotation = Turned(clock);
     }
     static float Angle(double t, float speed) => (float)(t * speed % 360.0);
-    Quaternion Turned(double t) => Quaternion.AngleAxis(Angle(t, tumblePerSecond), Axis) * rot0 * Quaternion.AngleAxis(Angle(t, degreesPerSecond), Vector3.forward);
+    Quaternion Turned(double t) => Quaternion.AngleAxis(Phase + Angle(t, tumblePerSecond), Axis) * rot0 * Quaternion.AngleAxis(Angle(t, degreesPerSecond), Vector3.forward);
     Quaternion Ahead(float seconds) => Turned(clock + seconds) * Quaternion.Inverse(Turned(clock));
     public Vector3 Where(Vector3 p, float seconds) => Centre + Ahead(seconds) * (p - Centre);             // where this place of the portal will be
     void OnDestroy() { if (Instance == this) Instance = null; }

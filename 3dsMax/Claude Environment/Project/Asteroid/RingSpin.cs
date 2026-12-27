@@ -2,15 +2,16 @@ using UnityEngine;
 
 // The stone ring round the portal turns while the game runs: about the axis of the asteroid field (the vertical, tilted by 45 degrees,
 // AsteroidOrbit.Tilt), as fast as the portal (PortalSpin.degreesPerSecond). The axis lies in the plane of the ring, so it tumbles round
-// the portal like the ring of a gyroscope; at the same time it turns about a second axis across the first one, which goes round with it.
+// the portal like the ring of a gyroscope; together with the portal it makes a cross
+// (see PortalSpin). It can also turn about a second axis across the first one, which goes round with it (CrossSpeed, off: with it the cross is lost).
 // The portal has room inside it, whatever way it is turned. Added at start to the scene object "asteroid_ring"
-// (the scene file is not changed). Its rim moves at up to about 54 m/s: the NPCs ask Threat where it will be.
+// (the scene file is not changed). Its rim moves at about 38 m/s: the NPCs ask Threat where it will be.
 [DisallowMultipleComponent]
 public class RingSpin : MonoBehaviour
 {
     const float Speed = 1f;                      // 1 = as fast as the portal, 2 = twice as fast, minus = the other way
 
-    const float CrossSpeed = 1f;                 // the same for the axis across; 0 = without it
+    const float CrossSpeed = 0f;                 // the same for the axis across; 0 = without it
 
     public static RingSpin Instance { get; private set; }
     public Vector3 Axis { get; private set; }
