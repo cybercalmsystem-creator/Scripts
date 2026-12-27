@@ -25,7 +25,7 @@ half HexPulse (float cell, float time, float seconds, float chance)
 // 0..1: light of the seams at a place of the sphere (direction from its middle): bright patches, dim ones, torn lines between them
 half HexSeams (float3 dir, float time, float uneven)
 {
-    float wide = HexNoise(dir * 2.1 + float3(0, time * 0.045, 9.0)), mid = HexNoise(dir * 5.5 + float3(time * 0.06, 3.0, 0));
+    float wide = HexNoise(dir * 2.1 + float3(0, time * 0.13, 9.0)), mid = HexNoise(dir * 5.5 + float3(time * 0.17, 3.0, 0));
     float v = smoothstep(0.34, 0.68, wide * 0.72 + mid * 0.28);
     return lerp(1.0, 0.07 + 1.08 * v, uneven);
 }
