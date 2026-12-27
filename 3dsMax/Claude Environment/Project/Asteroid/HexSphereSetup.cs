@@ -24,15 +24,48 @@ public static class HexSphereSetup
         body.SetTexture("_BaseMap", Pic("albedo")); body.SetTexture("_BumpMap", Pic("normal")); body.SetTexture("_MaskMap", Pic("mask")); body.enableInstancing = true; EditorUtility.SetDirty(body);
         var lights = Asset(Root + "hex_sphere_glow.asset", () => new Mesh { name = "hex_sphere_glow" }); int seams = Lights(mesh, lights, radius); EditorUtility.SetDirty(lights);
 
-        // the root stands still and carries the collider (a ball needs no turning); the body turns
-        var root = new GameObject("hex_sphere"); root.AddComponent<SphereCollider>().radius = radius;
-        var g = new GameObject("body"); g.transform.SetParent(root.transform, false); g.AddComponent<MeshFilter>().sharedMesh = mesh; g.AddComponent<MeshRenderer>().sharedMaterial = body; g.AddComponent<SlowSpin>();
+        // the body turns with its collider: hit marks stay on their panels
+        var root = new GameObject("hex_sphere"); 
+        var g = new GameObject("body"); g.transform.SetParent(root.transform, false); g.AddComponent<MeshFilter>().sharedMesh = mesh; g.AddComponent<MeshRenderer>().sharedMaterial = body; g.AddComponent<SlowSpin>(); g.AddComponent<MeshCollider>().sharedMesh = mesh; var rb = g.AddComponent<Rigidbody>(); rb.isKinematic = true; rb.useGravity = false;
         var h = new GameObject("glow"); h.transform.SetParent(g.transform, false); h.AddComponent<MeshFilter>().sharedMesh = lights; var r = h.AddComponent<MeshRenderer>(); r.sharedMaterial = glow; r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false;
         foreach (var x in root.GetComponentsInChildren<MeshRenderer>()) { x.lightProbeUsage = LightProbeUsage.Off; x.motionVectorGenerationMode = MotionVectorGenerationMode.Camera; }
         PrefabUtility.SaveAsPrefabAsset(root, Prefab); Object.DestroyImmediate(root); AssetDatabase.SaveAssets();
         log.AppendLine($"sphere: {mesh.GetIndexCount(0) / 3} triangles, {mesh.vertexCount} points, size {mesh.bounds.size}, radius {radius}; glow: {lights.GetIndexCount(0) / 3} triangles, seams {seams}");
         foreach (var n in new[] { "albedo", "normal", "mask" }) log.AppendLine($"{n}: {Pic(n).width} {Pic(n).format}");
         Check(mesh, radius);
+    }
+
+    // the sphere in the middle of the portal's hole. Rocks of the field whose way round the portal leads through it are moved outwards, off the
+    // way of the portal and the stone ring too. The scene is NOT saved here; Ctrl+Z takes it all back.
+    [MenuItem("Tools/Space of War/Place Hex Sphere in the Portal")]
+    static void InPortal()
+    {
+        Build(); const float RockAir = 8f, Gap = 3f; var portal = GameObject.Find("portal"); var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(Prefab); if (portal == null) { Debug.LogWarning("[HexSphere] No portal"); return; }
+        Vector3 c = portal.transform.position; var ring = GameObject.Find("asteroid_ring"); float pin = 1e9f, sweep = 0f, radius = prefab.GetComponentInChildren<MeshFilter>().sharedMesh.vertices[0].magnitude;
+        foreach (var root in new[] { portal, ring }) if (root != null) foreach (var mf in root.GetComponentsInChildren<MeshFilter>()) foreach (var v in mf.sharedMesh.vertices) { float d = (mf.transform.TransformPoint(v) - c).magnitude; pin = Mathf.Min(pin, d); sweep = Mathf.Max(sweep, d); }
+        Undo.IncrementCurrentGroup(); foreach (var o in EditorSceneManager.GetActiveScene().GetRootGameObjects()) if (o.name == "hex_sphere") Undo.DestroyObjectImmediate(o);
+        var g = (GameObject)PrefabUtility.InstantiatePrefab(prefab, portal.scene); g.name = "hex_sphere"; Undo.RegisterCreatedObjectUndo(g, "Hex sphere in the portal"); g.transform.position = c;
+        var field = GameObject.Find("Asteroid field"); int moved = 0, left = 0; float near = 1e9f, was = 1e9f; string who = "";
+        if (field != null)
+        {
+            var ts = new List<Transform>(); foreach (Transform t in field.transform) ts.Add(t); var orbit = AsteroidOrbit.Create(ts);
+            float Way(AsteroidOrbit o, int i) { float m = 1e9f; for (float a = 0f; a < 360f; a += 0.5f) m = Mathf.Min(m, (o.Place(i, a) - c).magnitude); return m - o.Radius(i) - radius; }
+            for (int i = 0; i < ts.Count; i++)
+            {
+                float w = Way(orbit, i); was = Mathf.Min(was, w); if (w >= RockAir) continue; Vector3 from = ts[i].position, dir = (from - c).sqrMagnitude > 1f ? (from - c).normalized : Vector3.up; float r = orbit.Radius(i); bool ok = false; Undo.RecordObject(ts[i], "Hex sphere in the portal");
+                Vector3 s0 = Vector3.Cross(dir, Mathf.Abs(dir.y) < 0.9f ? Vector3.up : Vector3.right).normalized, s1 = Vector3.Cross(dir, s0); float free = radius + r + RockAir + 2f; if (free + r + 10f > pin) free = sweep + r + 10f;
+                for (int t = 0; t < 600 && !ok; t++)
+                {
+                    float ang = t * 2.39996f, wide = 0.06f * Mathf.Sqrt(t), d = free + t * 0.05f; if (d + r + 10f > pin && d < sweep + r + 10f) d = sweep + r + 10f; Vector3 at = c + (dir + (s0 * Mathf.Cos(ang) + s1 * Mathf.Sin(ang)) * wide).normalized * d; ok = true;
+                    for (int j = 0; j < ts.Count && ok; j++) if (j != i && (ts[j].position - at).magnitude < orbit.Radius(j) + r + Gap) ok = false;
+                    if (ok) { ts[i].position = at; moved++; who += $" {ts[i].name} {(from - c).magnitude:F0} to {(at - c).magnitude:F0} m;"; }
+                }
+                if (!ok) left++;
+            }
+            if (moved > 0) orbit = AsteroidOrbit.Create(ts); for (int i = 0; i < ts.Count; i++) near = Mathf.Min(near, Way(orbit, i));
+        }
+        EditorSceneManager.MarkSceneDirty(g.scene); Selection.activeGameObject = g;
+        Debug.Log($"[HexSphere] in the middle of the portal at {c}, radius {radius:F1} m, hole of the portal {pin:F0} m; rocks moved {moved}, left {left}, nearest rock in a whole turn {near:F1} m (before {was:F1} m).{who}");
     }
 
     static int Lights(Mesh from, Mesh to, float radius)
