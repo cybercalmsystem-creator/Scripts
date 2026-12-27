@@ -9,7 +9,8 @@ Shader "SpaceOfWar/Hex Sphere"
         [NoScaleOffset] _MaskMap ("R metal, G shade, B way to the seam, A smoothness", 2D) = "white" {}
         _BaseColor ("Tint of the metal", Color) = (0.94, 0.97, 1.0, 1)
         [NoScaleOffset] _Sky ("Sky seen in the chrome (made from the skybox)", Cube) = "black" {}
-        _Chrome ("Brightness of the sky in the chrome", Range(0, 4)) = 1
+        _Chrome ("Brightness of the sky in the chrome", Range(0, 4)) = 2.2
+        _Silver ("Light of the metal itself, over the dark sky", Range(0, 1)) = 0.22
         [Header(Light)]
         _Glow ("Colour of the light", Color) = (0.10, 0.72, 1.0, 1)
         _Core ("Colour of the brightest places", Color) = (0.62, 0.98, 1.0, 1)
@@ -31,7 +32,7 @@ Shader "SpaceOfWar/Hex Sphere"
         #include "HexSphere.hlsl"
         TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap); TEXTURE2D(_BumpMap); SAMPLER(sampler_BumpMap); TEXTURE2D(_MaskMap); SAMPLER(sampler_MaskMap); TEXTURECUBE(_Sky); SAMPLER(sampler_Sky);
         CBUFFER_START(UnityPerMaterial)
-            half4 _BaseColor, _Glow, _Core; half _Chrome, _Seam, _Uneven, _Cell, _Chance, _Seconds, _Halo; float _Moment;
+            half4 _BaseColor, _Glow, _Core; half _Chrome, _Silver, _Seam, _Uneven, _Cell, _Chance, _Seconds, _Halo; float _Moment;
         CBUFFER_END
         ENDHLSL
 
@@ -92,7 +93,9 @@ Shader "SpaceOfWar/Hex Sphere"
                 s.albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv).rgb * _BaseColor.rgb; s.metallic = mask.r; s.smoothness = mask.a; s.occlusion = mask.g; s.normalTS = nTS; s.alpha = 1; s.emission = light;
                 // the chrome is a mirror of the skybox itself, sharper than the reflection of the scene, which it replaces (occlusion 0). Where the sphere shines, it shows less
                 half3 sky = SAMPLE_TEXTURECUBE_BIAS(_Sky, sampler_Sky, reflect(-d.viewDirectionWS, n), (1.0 - mask.a) * 5.0).rgb;
-                s.occlusion = 0; s.emission += s.albedo * mask.g * sky * (_Chrome * (1.0 - min(1.0, 1.6 * exp(-way / 0.045))) * (1.0 - 0.85 * i.pulse * panel));
+                float up = reflect(-d.viewDirectionWS, n).y; half rim = 1.0 - saturate(dot(n, d.viewDirectionWS));
+                half3 silver = _Silver * (0.45 + 0.55 * smoothstep(-0.7, 0.9, up) + 0.8 * rim * rim * rim) * half3(0.92, 0.97, 1.0);      // soft: lighter upwards and at the edge of the ball
+                s.occlusion = 0; s.emission += s.albedo * mask.g * (sky * _Chrome + silver) * ((1.0 - min(1.0, 1.6 * exp(-way / 0.045))) * (1.0 - 0.85 * i.pulse * panel));
                 return half4(UniversalFragmentPBR(d, s).rgb, 1);
             }
             ENDHLSL
