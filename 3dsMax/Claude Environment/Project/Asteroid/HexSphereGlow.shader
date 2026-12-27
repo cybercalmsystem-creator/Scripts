@@ -43,7 +43,7 @@ Shader "SpaceOfWar/Hex Sphere Glow"
 
             Varyings vert (Attributes v)
             {
-                Varyings o = (Varyings)0; UNITY_SETUP_INSTANCE_ID(v); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
+                Varyings o = (Varyings)0; UNITY_SETUP_INSTANCE_ID(v); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o); if (_HexPower < 0.004) return o;      // dark: nothing is drawn
                 float3 c = TransformObjectToWorld(v.positionOS.xyz), toCam = GetCameraPositionWS() - c; float dist = max(length(toCam), 1e-3), time = _Time.y + _Moment;
                 toCam /= dist; float size = v.uv.z * length(TransformObjectToWorldDir(float3(1, 0, 0), false)); half k; o.uv = float3(v.uv.xy, 0);
                 if (v.uv.w > 1.5)      // around the whole sphere; the sphere itself hides its middle
@@ -63,7 +63,7 @@ Shader "SpaceOfWar/Hex Sphere Glow"
                 float3 right = normalize(cross(toCam, abs(toCam.y) < 0.99 ? float3(0, 1, 0) : float3(1, 0, 0))), up = cross(right, toCam);
                 o.positionCS = TransformWorldToHClip(c + (right * v.uv.x + up * v.uv.y) * size);
                 bool all = v.uv.w > 1.5; float3 to = all ? TransformWorldToObjectDir(right * v.uv.x + up * v.uv.y) : normalize(v.positionOS.xyz);      // the glow around the sphere takes its colour from the nearest edge, point by point
-                o.dir = float4(to, time); o.col = (all ? 1.0 : HexColour(to, time, _Flow, _Rainbow, _Glow.rgb)) * (k * _Halo);
+                o.dir = float4(to, time); o.col = (all ? 1.0 : HexColour(to, time, _Flow, _Rainbow, _Glow.rgb)) * (k * _Halo * _HexPower);
                 return o;
             }
 

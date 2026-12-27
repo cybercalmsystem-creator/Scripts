@@ -1,7 +1,9 @@
 // Which cells of the hexagon sphere shine now, and how bright its seams are: the same for the sphere (HexSphere.shader) and for the
-// glow around it (HexSphereGlow.shader). No scripts: everything follows from the number of the cell and the time.
+// glow around it (HexSphereGlow.shader). Everything follows from the number of the cell and the time; the light is on only in the game (HexSphereLight.cs).
 #ifndef HEX_SPHERE_INCLUDED
 #define HEX_SPHERE_INCLUDED
+
+float _HexPower;      // 0 = dark (the editor), 1 = shines (the game). Global, set by HexSphereLight.cs
 
 float HexHash (float2 p) { float3 q = frac(p.xyx * float3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return frac((q.x + q.y) * q.z); }
 float HexHash3 (float3 p) { p = frac(p * 0.1031); p += dot(p, p.zyx + 31.32); return frac((p.x + p.y) * p.z); }

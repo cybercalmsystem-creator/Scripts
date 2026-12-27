@@ -26,7 +26,7 @@ public static class HexSphereSetup
 
         // the body turns with its collider: hit marks stay on their panels
         var root = new GameObject("hex_sphere"); 
-        var g = new GameObject("body"); g.transform.SetParent(root.transform, false); g.AddComponent<MeshFilter>().sharedMesh = mesh; g.AddComponent<MeshRenderer>().sharedMaterial = body; g.AddComponent<SlowSpin>(); g.AddComponent<MeshCollider>().sharedMesh = mesh; var rb = g.AddComponent<Rigidbody>(); rb.isKinematic = true; rb.useGravity = false;
+        var g = new GameObject("body"); g.transform.SetParent(root.transform, false); g.AddComponent<MeshFilter>().sharedMesh = mesh; g.AddComponent<MeshRenderer>().sharedMaterial = body; g.AddComponent<SlowSpin>(); g.AddComponent<HexSphereLight>(); g.AddComponent<MeshCollider>().sharedMesh = mesh; var rb = g.AddComponent<Rigidbody>(); rb.isKinematic = true; rb.useGravity = false;
         var h = new GameObject("glow"); h.transform.SetParent(g.transform, false); h.AddComponent<MeshFilter>().sharedMesh = lights; var r = h.AddComponent<MeshRenderer>(); r.sharedMaterial = glow; r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false;
         foreach (var x in root.GetComponentsInChildren<MeshRenderer>()) { x.lightProbeUsage = LightProbeUsage.Off; x.motionVectorGenerationMode = MotionVectorGenerationMode.Camera; }
         PrefabUtility.SaveAsPrefabAsset(root, Prefab); Object.DestroyImmediate(root); AssetDatabase.SaveAssets();
@@ -119,6 +119,7 @@ public static class HexSphereSetup
         File.AppendAllText("Logs/hex_sphere.txt", $"in the scene: rays stopped by the sphere {hit} of 500, {lo:F1} to {hi:F1} m from its middle\n");
         Vector3 at = new Vector3(0, 3000, 0);
         var g = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(Prefab)); g.transform.position = at;
+        Shader.SetGlobalFloat("_HexPower", 1f);      // the pictures show the sphere as in the game
         var cam = new GameObject("cam").AddComponent<Camera>(); cam.fieldOfView = 32; cam.nearClipPlane = 0.3f; cam.farClipPlane = 5000; cam.gameObject.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>().renderPostProcessing = true;
         void Look(string n, Vector3 dir, float far, float moment, int size)
         {
@@ -128,7 +129,7 @@ public static class HexSphereSetup
         }
         Vector3 sun = -RenderSettings.sun.transform.forward; Vector3 side = Vector3.Cross(sun, Vector3.up).normalized; Vector3 front = sun * 0.6f + side; Look("main", front, 5.2f, 20, 1000); Look("dark", side - sun * 0.7f, 5.2f, 20, 1000); Look("near", front, 2.0f, 20, 1000); Look("far", front, 40f, 20, 1000);
         for (int i = 0; i < 8; i++) Look("t" + i, front, 5.2f, 20 + i * 1.0f, 480);
-        g.GetComponentInChildren<SlowSpin>().transform.Rotate(0, 20, 0, Space.World); Look("turned", front, 5.2f, 20, 480);
+        g.GetComponentInChildren<SlowSpin>().transform.Rotate(0, 20, 0, Space.World); Look("turned", front, 5.2f, 20, 480); Shader.SetGlobalFloat("_HexPower", 0f);
     }
 }
 

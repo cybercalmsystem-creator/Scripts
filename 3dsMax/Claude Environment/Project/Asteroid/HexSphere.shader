@@ -65,7 +65,7 @@ Shader "SpaceOfWar/Hex Sphere"
                 o.positionWS = TransformObjectToWorld(v.positionOS.xyz); o.positionCS = TransformWorldToHClip(o.positionWS);
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS); o.tangentWS = float4(TransformObjectToWorldDir(v.tangentOS.xyz), v.tangentOS.w * GetOddNegativeScale());
                 o.uv = v.uv; o.cell = floor(v.cell.x * 92.0); o.positionOS = v.positionOS.xyz;
-                o.pulse = HexPulse(o.cell, _Time.y + _Moment, _Seconds, _Chance);
+                o.pulse = HexPulse(o.cell, _Time.y + _Moment, _Seconds, _Chance) * _HexPower;
                 return o;
             }
 
@@ -82,7 +82,7 @@ Shader "SpaceOfWar/Hex Sphere"
                 half3 glow = HexColour(dir, _Time.y + _Moment, _Flow, _Rainbow, _Glow.rgb), core = lerp(_Core.rgb, lerp(glow, 1.0, 0.35), _Rainbow);
                 half blur = fwidth(way), thin = 0.030 + blur;
                 half gap = exp(-pow(way / thin, 2.0)) * (0.030 / thin * 0.5 + 0.5), beside = exp(-way / 0.055);
-                half3 light = (lerp(glow, core, saturate(gap * seam)) * gap + glow * (beside * 0.16 + _Rainbow * 0.030 * exp(-way / 0.35))) * (_Seam * seam);
+                half3 light = (lerp(glow, core, saturate(gap * seam)) * gap + glow * (beside * 0.16 + _Rainbow * 0.030 * exp(-way / 0.35))) * (_Seam * seam * _HexPower);
 
                 // a lit cell: its panel shines, every facet a little differently, and lights the groove around it
                 float2 at = frac(i.uv * 2.0) - 0.5; float side = floor(atan2(at.y, at.x) / (i.uv.x < 0.5 && i.uv.y < 0.5 ? 1.25664 : 1.0472) + 6.001);
