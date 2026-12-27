@@ -10,6 +10,7 @@ Shader "SpaceOfWar/Hex Sphere"
         _BaseColor ("Tint of the metal", Color) = (0.94, 0.97, 1.0, 1)
         [NoScaleOffset] _Sky ("Sky seen in the chrome (made from the skybox)", Cube) = "black" {}
         _Chrome ("Brightness of the sky in the chrome", Range(0, 4)) = 2.2
+        _Blur ("Blur of the reflections (0 = a clean mirror)", Range(0, 6)) = 2.5
         _Lit ("Light and shade: how much the lamps light the metal", Range(0, 1)) = 0.24
         _Silver ("Light of the metal in the shade", Range(0, 1)) = 0.05
         [Header(Light)]
@@ -33,7 +34,7 @@ Shader "SpaceOfWar/Hex Sphere"
         #include "HexSphere.hlsl"
         TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap); TEXTURE2D(_BumpMap); SAMPLER(sampler_BumpMap); TEXTURE2D(_MaskMap); SAMPLER(sampler_MaskMap); TEXTURECUBE(_Sky); SAMPLER(sampler_Sky);
         CBUFFER_START(UnityPerMaterial)
-            half4 _BaseColor, _Glow, _Core; half _Chrome, _Lit, _Silver, _Seam, _Uneven, _Cell, _Chance, _Seconds, _Halo; float _Moment;
+            half4 _BaseColor, _Glow, _Core; half _Chrome, _Blur, _Lit, _Silver, _Seam, _Uneven, _Cell, _Chance, _Seconds, _Halo; float _Moment;
         CBUFFER_END
         ENDHLSL
 
@@ -92,9 +93,12 @@ Shader "SpaceOfWar/Hex Sphere"
                 d.shadowCoord = TransformWorldToShadowCoord(i.positionWS); d.bakedGI = SampleSH(n); d.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS); d.shadowMask = 1;
                 SurfaceData s = (SurfaceData)0;
                 s.albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv).rgb * _BaseColor.rgb; s.metallic = mask.r * (1.0 - _Lit);      // not all metal: the sun and the earthshine give it a light and a dark side
-                s.smoothness = mask.a; s.occlusion = mask.g; s.normalTS = nTS; s.alpha = 1; s.emission = light;
+                s.smoothness = mask.a * (1.0 - 0.035 * _Blur); s.occlusion = mask.g; s.normalTS = nTS; s.alpha = 1; s.emission = light;
                 // the chrome is a mirror of the skybox itself, sharper than the reflection of the scene, which it replaces (occlusion 0). Where the sphere shines, it shows less
-                half3 sky = SAMPLE_TEXTURECUBE_BIAS(_Sky, sampler_Sky, reflect(-d.viewDirectionWS, n), (1.0 - mask.a) * 5.0).rgb;
+                float3 look = reflect(-d.viewDirectionWS, n), lx = ddx(look), ly = ddy(look), sx = normalize(cross(look, abs(look.y) < 0.9 ? float3(0, 1, 0) : float3(1, 0, 0))), sy = cross(look, sx);
+                float level = max(_Blur + (1.0 - mask.a) * 5.0, 0.5 * log2(max(max(dot(lx, lx), dot(ly, ly)), 1e-12)) + 9.0), wide = _Blur > 0.01 ? exp2(level) * 0.0012 : 0.0;      // 1024 points a side = 512 for a step of 1
+                half3 sky = SAMPLE_TEXTURECUBE_LOD(_Sky, sampler_Sky, look, level).rgb * 0.28;      // and eight around it, so that the blur is soft, without squares
+                UNITY_UNROLL for (int k = 0; k < 8; k++) { float2 o; sincos(k * 0.785398, o.x, o.y); o *= (k & 1) ? wide : wide * 1.9; sky += SAMPLE_TEXTURECUBE_LOD(_Sky, sampler_Sky, look + sx * o.x + sy * o.y, level).rgb * 0.09; }
                 float up = reflect(-d.viewDirectionWS, n).y; half rim = 1.0 - saturate(dot(n, d.viewDirectionWS));
                 half3 silver = _Silver * (0.45 + 0.55 * smoothstep(-0.7, 0.9, up) + 0.8 * rim * rim * rim) * half3(0.92, 0.97, 1.0);      // soft: lighter upwards and at the edge of the ball
                 s.occlusion = 0; s.emission += s.albedo * mask.g * (sky * _Chrome + silver) * ((1.0 - min(1.0, 1.6 * exp(-way / 0.045))) * (1.0 - 0.85 * i.pulse * panel));
