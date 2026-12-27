@@ -4,7 +4,7 @@
 // copy of the commonest) share one picture: about 1000 pixels a cell in 2048 x 2048.
 // Usage: HexSphereModel <out folder>
 // Writes hex_sphere.ms (light mesh with UV and cell numbers, for ImportHexSphere.ms), hex_sphere_highpoly.obj and
-// hex_sphere_albedo.png, _normal.png (OpenGL, Y+), _emission.png, _mask.png (R metal, G shade, B way to the seam, A smoothness).
+// hex_sphere_albedo.png, _normal.png (OpenGL, Y+), _emission.png, _mask.png (R metal, G shade, B way to the seam, A smoothness) and _roughness.png (for 3ds Max).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -98,13 +98,15 @@ static class HexSphereModel
         for (int i = 0; i < cells.Count; i++)
         {
             var e = cells[i]; int m = e.corner.Count, z = nv;
-            for (int k = 0; k < m; k++) { V p = corners[e.corner[k]]; var fl = Of(e.tile).c[k]; var (a, b) = Uv(e.tile, fl.x, fl.y); string sep = nv++ == 0 ? "" : ","; v.Append(sep + P(p.x * Size, p.y * Size, p.z * Size)); n.Append(sep + P(p.x, p.y, p.z)); t1.Append(sep + P(a, b, 0)); t2.Append(sep + P((i + 0.5) / cells.Count, (e.kind + 0.5) / 3, 0)); }
+            for (int k = 0; k < m; k++) { V p = corners[e.corner[k]]; var fl = Of(e.tile).c[k]; var (a, b) = Uv(e.tile, fl.x, fl.y); string sep = nv++ == 0 ? "" : ","; v.Append(sep + P(p.x * Size * Grown, p.y * Size * Grown, p.z * Size * Grown)); n.Append(sep + P(p.x, p.y, p.z)); t1.Append(sep + P(a, b, 0)); t2.Append(sep + P((i + 0.5) / cells.Count, (e.kind + 0.5) / 3, 0)); }
             var tr = m == 6 ? new[] { 0, 1, 2, 0, 2, 3, 0, 3, 5, 3, 4, 5 } : new[] { 0, 1, 2, 0, 2, 4, 2, 3, 4 };
             for (int k = 0; k < tr.Length; k += 3) f.Append((nf++ == 0 ? "" : ",") + $"[{z + tr[k] + 1},{z + tr[k + 1] + 1},{z + tr[k + 2] + 1}]");
         }
         s.Append("global hexV = #(" + v + ")\nglobal hexN = #(" + n + ")\nglobal hexT = #(" + t1 + ")\nglobal hexC = #(" + t2 + ")\nglobal hexF = #(" + f + ")\n");
         File.WriteAllText(Path.Combine(dir, "hex_sphere.ms"), s.ToString()); Console.WriteLine($"light mesh: {nf} triangles, {nv} points");
     }
+
+    const double Grown = 2;      // the light mesh was made twice as large later, the detailed one keeps its size
 
     static void High(string dir)
     {
@@ -136,7 +138,7 @@ static class HexSphereModel
 
     static void Bake(string dir)
     {
-        const int SS = 2; var alb = new byte[T * T * 3]; var nor = new byte[T * T * 3]; var emi = new byte[T * T * 3]; var mask = new byte[T * T * 4];
+        const int SS = 2; var alb = new byte[T * T * 3]; var nor = new byte[T * T * 3]; var emi = new byte[T * T * 3]; var mask = new byte[T * T * 4]; var dull = new byte[T * T * 3];
         for (int tile = 0; tile < 4; tile++)
         {
             var sh = Of(tile); var e = cells.Find(q => q.tile == tile); double sc = Scale(tile), a = sh.a; const int G = 1024; double ext = sh.r * 1.06; var grid = new float[G * G];
@@ -161,21 +163,23 @@ static class HexSphereModel
                         double w = sh.Way(gx, gy), qx = gx / a, qy = gy / a; bool seam = w < 0.045, frame = w >= 0.045 && w < 0.19, panel = w > 0.277;
                         // the frame is cast, slightly rough; the panel is polished with fine marks
                         double rough = Fbm(qx * 60 + 9 * tile, qy * 60, 11 + tile), wear = Fbm(qx * 3.1 + 17 * tile, qy * 3.1, 31 + tile), fine = Noise(qx * 190, qy * 9, 51 + tile) * 0.5 + Noise(qx * 11, qy * 170, 57 + tile) * 0.5;
-                        if (frame) { double d = 0.10; nh = (nh + e.u * ((Fbm(qx * 60 + 9 * tile + 0.7, qy * 60, 11 + tile) - rough) * d) + e.v * ((Fbm(qx * 60 + 9 * tile, qy * 60 + 0.7, 11 + tile) - rough) * d)).Norm; }
+                        if (frame) { double d = 0.012; nh = (nh + e.u * ((Fbm(qx * 60 + 9 * tile + 0.7, qy * 60, 11 + tile) - rough) * d) + e.v * ((Fbm(qx * 60 + 9 * tile, qy * 60 + 0.7, 11 + tile) - rough) * d)).Norm; }
+                        // chrome: past its bevel a panel is a piece of one great ball, so the reflections run on from cell to cell
+                        if (panel) { double round = S(0.340, 0.385, w); nh = (nh * (1 - round) + N * round).Norm; }
                         V bi = N.Cross(Tn); double det = Tn.Dot(bi.Cross(N)); nsum += new V(nh.Dot(bi.Cross(N)) / det, nh.Dot(N.Cross(Tn)) / det, nh.Dot(Tn.Cross(bi)) / det).Norm;
                         double sky = 0, h0 = sh.High(gx, gy) * a; const int D = 14; double turn = Hash(px, py, s) * 2 * Math.PI / D; for (int k = 0; k < D; k++) { double ca = Math.Cos(k * 2 * Math.PI / D + turn), sa = Math.Sin(k * 2 * Math.PI / D + turn), top = 0; for (int g = 1; g <= 9; g++) { double rr = a * 0.012 * g * (1 + 0.35 * g); top = Math.Max(top, (Grid(gx + ca * rr, gy + sa * rr) - h0) / rr); } sky += 1 - top / Math.Sqrt(1 + top * top); } sky /= D;
-                        double edge = S(0.285, 0.296, w) * (1 - S(0.330, 0.352, w)), rimF = S(0.050, 0.060, w) * (1 - S(0.066, 0.085, w)), g0 = panel ? 0.50 + 0.07 * (wear - 0.5) + 0.03 * (fine - 0.5) + 0.12 * edge : frame ? 0.30 + 0.12 * (rough - 0.5) + 0.14 * rimF : seam ? 0.16 : 0.075;
+                        double edge = S(0.285, 0.296, w) * (1 - S(0.330, 0.352, w)), rimF = S(0.050, 0.060, w) * (1 - S(0.066, 0.085, w)), g0 = panel ? 0.86 + 0.03 * (wear - 0.5) + 0.06 * edge : frame ? 0.70 + 0.03 * (rough - 0.5) + 0.12 * rimF : seam ? 0.16 : 0.075;
                         double shade = 0.35 + 0.65 * sky; cr += g0 * shade; cg += g0 * shade * 1.005; cb += g0 * shade * 1.02; ao += sky; me += panel || frame ? 1 : 0.6; way += Math.Clamp(w, 0, 1);
-                        sm += panel ? 0.76 - 0.16 * Math.Max(0, wear - 0.45) - 0.10 * (fine - 0.5) : frame ? 0.42 - 0.18 * (rough - 0.5) : 0.30; em += Math.Exp(-Math.Pow(Math.Max(0, w + 0.004) / 0.034, 2)) + 0.13 * Math.Exp(-Math.Max(0, w) / 0.055);
+                        sm += panel ? 0.96 - 0.03 * Math.Max(0, wear - 0.45) : frame ? 0.88 - 0.05 * (rough - 0.5) : 0.30; em += Math.Exp(-Math.Pow(Math.Max(0, w + 0.004) / 0.034, 2)) + 0.13 * Math.Exp(-Math.Max(0, w) / 0.055);
                     }
                     double kk = 1.0 / (SS * SS); int at = (T - 1 - (oy + py)) * T + ox + px; byte B8(double q) => (byte)Math.Clamp(q * 255 + 0.5, 0, 255); double Srgb(double q) => q <= 0.0031308 ? q * 12.92 : 1.055 * Math.Pow(q, 1 / 2.4) - 0.055;
                     alb[at * 3] = B8(Srgb(cr * kk)); alb[at * 3 + 1] = B8(Srgb(cg * kk)); alb[at * 3 + 2] = B8(Srgb(cb * kk)); V n = nsum.Norm; nor[at * 3] = B8(n.x * 0.5 + 0.5); nor[at * 3 + 1] = B8(n.y * 0.5 + 0.5); nor[at * 3 + 2] = B8(n.z * 0.5 + 0.5);
                     em *= kk; emi[at * 3] = B8(Srgb(Math.Min(1, em * 1.15))); emi[at * 3 + 1] = B8(Srgb(Math.Min(1, 0.16 * em + 0.30 * em * em))); emi[at * 3 + 2] = B8(Srgb(Math.Min(1, 0.012 * em + 0.03 * em * em)));
-                    mask[at * 4] = B8(me * kk); mask[at * 4 + 1] = B8(ao * kk); mask[at * 4 + 2] = B8(way * kk); mask[at * 4 + 3] = B8(sm * kk);
+                    mask[at * 4] = B8(me * kk); mask[at * 4 + 1] = B8(ao * kk); mask[at * 4 + 2] = B8(way * kk); mask[at * 4 + 3] = B8(sm * kk); dull[at * 3] = dull[at * 3 + 1] = dull[at * 3 + 2] = B8(1 - sm * kk);
                 }
             });
         }
-        Png(Path.Combine(dir, "hex_sphere_albedo.png"), alb, 3); Png(Path.Combine(dir, "hex_sphere_normal.png"), nor, 3); Png(Path.Combine(dir, "hex_sphere_emission.png"), emi, 3); Png(Path.Combine(dir, "hex_sphere_mask.png"), mask, 4);
+        Png(Path.Combine(dir, "hex_sphere_albedo.png"), alb, 3); Png(Path.Combine(dir, "hex_sphere_normal.png"), nor, 3); Png(Path.Combine(dir, "hex_sphere_emission.png"), emi, 3); Png(Path.Combine(dir, "hex_sphere_mask.png"), mask, 4); Png(Path.Combine(dir, "hex_sphere_roughness.png"), dull, 3);
     }
 
     static void Png(string path, byte[] d, int ch)

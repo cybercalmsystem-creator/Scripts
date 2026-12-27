@@ -96,7 +96,11 @@ public static class HexSphereSetup
         int open = 0; foreach (var e in use) if (e.Value != 1 || !use.ContainsKey((e.Key.Item2, e.Key.Item1))) open++; log.AppendLine($"triangles facing inwards {inward}, open or doubled edges {open} of {use.Count / 2}");
         foreach (var n in new[] { "SpaceOfWar/Hex Sphere", "SpaceOfWar/Hex Sphere Glow" }) foreach (var m in ShaderUtil.GetShaderMessages(Shader.Find(n))) log.AppendLine($"{n}: {m.severity} {m.message} line {m.line}");
         Directory.CreateDirectory("Logs"); File.WriteAllText("Logs/hex_sphere.txt", log.ToString()); if (!Application.isBatchMode) return;
-        EditorSceneManager.OpenScene("Assets/Scenes/SampleScene.unity"); Vector3 at = new Vector3(0, 3000, 0);
+        EditorSceneManager.OpenScene("Assets/Scenes/SampleScene.unity");
+        // the sphere that stands in the scene is solid
+        var placed = GameObject.Find("hex_sphere"); Physics.SyncTransforms(); int hit = 0; float lo = 1e9f, hi = 0f; if (placed != null) for (int i = 0; i < 500; i++) { Vector3 d = Random.onUnitSphere, c = placed.transform.position; if (Physics.Raycast(c + d * radius * 1.3f, -d, out var h, radius * 1.3f) && h.collider.transform.IsChildOf(placed.transform)) { hit++; float q = (h.point - c).magnitude; lo = Mathf.Min(lo, q); hi = Mathf.Max(hi, q); } }
+        File.AppendAllText("Logs/hex_sphere.txt", $"in the scene: rays stopped by the sphere {hit} of 500, {lo:F1} to {hi:F1} m from its middle\n");
+        Vector3 at = new Vector3(0, 3000, 0);
         var g = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(Prefab)); g.transform.position = at;
         var cam = new GameObject("cam").AddComponent<Camera>(); cam.fieldOfView = 32; cam.nearClipPlane = 0.3f; cam.farClipPlane = 5000; cam.gameObject.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>().renderPostProcessing = true;
         void Look(string n, Vector3 dir, float far, float moment, int size)

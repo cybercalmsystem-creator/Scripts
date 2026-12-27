@@ -26,8 +26,10 @@ fn hexLow spot =
 	update o
 	fn pic s raw = (local f = hexDir + "hex_sphere_" + s + ".png"; Bitmaptexture name:("hex_sphere_" + s) bitmap:(if raw then openBitMap f colorSpace:"Raw" else openBitMap f))
 	local m = PBRMetalRough name:"hex_sphere"      -- this material shows all its maps in the viewport
-	m.base_color_map = pic "albedo" false; m.emit_color_map = pic "emission" false; m.norm_map = pic "normal" true
-	m.metalness = 0.25; m.roughness = 0.3
+	m.base_color_map = pic "albedo" false; m.norm_map = pic "normal" true
+	m.metalness = 1; m.roughness_map = pic "roughness" true      -- chrome
+	-- a studio reflected in the ball and the glowing seams (space alone would leave chrome black)
+	local c = OSLMap name:"hex_sphere_chrome"; c.OSLPath = hexDir + "HexChrome.osl"; c.OSLAutoUpdate = true; c.metal = hexDir + "hex_sphere_albedo.png"; c.glow = hexDir + "hex_sphere_emission.png"; c.strength = 0.6; m.emit_color_map = c
 	o.material = m; showHWTextureMap m true
 	o.pivot = [0, 0, 0]; o.pos = spot
 	(hexLayer()).addNode o
@@ -62,10 +64,10 @@ fn hexHigh spot =
 	o
 )
 
-fn importHexSphere spot:[29000, 0, 0] =
+fn importHexSphere spot:[27800, 0, 0] =
 (
 	if (getNodeByName "hex_sphere") != undefined then return "hex_sphere is already here"
-	local a = hexLow spot, b = hexHigh (spot + [2600, 0, 0])
+	local a = hexLow spot, b = hexHigh (spot + [3800, 0, 0])
 	a.name + " " + (getPolygonCount a)[1] as string + " triangles, " + (getNumVerts a.mesh) as string + " points; " + b.name + " " + (getPolygonCount b)[1] as string + " polygons; size " + (a.max - a.min) as string + " / " + (b.max - b.min) as string
 )
 

@@ -1,0 +1,28 @@
+// Chrome for the hexagon sphere: a studio reflected in a ball (light floor, dark upper half with soft boxes), painted by the baked colour, plus the glowing seams.
+shader HexChrome
+[[ string help = "Studio reflection for chrome plus glow" ]]
+(
+    string Metal = "" [[ string widget = "filename" ]],
+    string Glow = "" [[ string widget = "filename" ]],
+    vector UVW = vector(u, v, 0),
+    float Strength = 0.6,
+    output color Out = 0
+)
+{
+    normal n = normalize(transform("common", "world", N));
+    vector i = normalize(transform("common", "world", I));
+    vector r = i - 2.0 * dot(i, n) * n;
+    float h = r[2];
+    float low = mix(0.62, 0.05, smoothstep(0.0, 1.0, -h));
+    float around = atan2(r[1], r[0]) / 6.2831853 + 0.5;
+    float w = around * 3.0;
+    float f = w - floor(w);
+    float box = smoothstep(0.08, 0.10, f) * (1.0 - smoothstep(0.78, 0.80, f)) * (1.0 - smoothstep(0.250, 0.256, f) * (1.0 - smoothstep(0.270, 0.276, f)));
+    float up = 0.012 + 0.05 * smoothstep(0.75, 1.0, h) + 0.95 * box * smoothstep(0.30, 0.33, h) * (1.0 - smoothstep(0.74, 0.78, h));
+    float sky = mix(low, up, smoothstep(-0.006, 0.006, h));
+    color metal = texture(Metal, UVW[0], 1.0 - UVW[1]);
+    color glow = texture(Glow, UVW[0], 1.0 - UVW[1]);
+    metal = pow(metal, 2.2); glow = pow(glow, 2.2);      // the pictures are sRGB
+    float seam = min(1.0, 2.5 * max(glow[0], max(glow[1], glow[2])));      // the light of the seams stays as it was
+    Out = metal * sky * Strength * (1.0 - seam) + glow;
+}
