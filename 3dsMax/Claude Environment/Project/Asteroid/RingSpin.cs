@@ -67,9 +67,10 @@ public class RingSpin : MonoBehaviour
     public bool Threat(Vector3 pos, Vector3 vel, float margin, float seconds, out float time, out Vector3 away, out float room)
     {
         time = 0f; away = Vector3.zero; room = 0f; float far = outer + margin + 45f; if ((pos - Centre).magnitude > far + vel.magnitude * seconds) return false;
+        Quaternion back = Quaternion.Inverse(Turned(clock)); Vector3 mid = transform.position - Centre, fwd = transform.forward;
         for (float t = 0f; t <= seconds; t += 0.2f)
         {
-            var q = Ahead(t); if (InBand(pos + vel * t - Centre - q * (transform.position - Centre), q * transform.forward, margin, hole, outer, z0, z1, out away, out room)) { time = t; return true; }
+            var q = Turned(clock + t) * back; if (InBand(pos + vel * t - Centre - q * mid, q * fwd, margin, hole, outer, z0, z1, out away, out room)) { time = t; return true; }
         }
         return false;
     }

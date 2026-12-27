@@ -30,7 +30,7 @@ public class PortalSpin : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void AutoAdd()
     {
-        foreach (var t in FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        foreach (var t in FindObjectsByType<Transform>(FindObjectsInactive.Include))
             if (t.name == "portal" && t.GetComponent<PortalSpin>() == null)
             {
                 var s = t.gameObject.AddComponent<PortalSpin>();
@@ -87,8 +87,9 @@ public class PortalSpin : MonoBehaviour
     public bool Threat(Vector3 pos, Vector3 vel, float margin, float seconds, out float time, out Vector3 away, out float room)
     {
         time = 0f; away = Vector3.zero; room = 0f; if ((pos - Centre).magnitude > outer + margin + vel.magnitude * seconds) return false;
+        Vector3 fwd = transform.forward;
         for (float t = 0f; t <= seconds; t += 0.2f)
-            if (RingSpin.InBand(pos + vel * t - Centre, Quaternion.AngleAxis(tumblePerSecond * t, Axis) * transform.forward, margin, hole, outer, z0, z1, out away, out room)) { time = t; return true; }
+            if (RingSpin.InBand(pos + vel * t - Centre, Quaternion.AngleAxis(tumblePerSecond * t, Axis) * fwd, margin, hole, outer, z0, z1, out away, out room)) { time = t; return true; }
         return false;
     }
 }
