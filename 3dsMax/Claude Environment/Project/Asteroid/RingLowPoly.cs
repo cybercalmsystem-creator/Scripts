@@ -10,7 +10,7 @@ using System.Threading.Tasks;
 
 class RingLow
 {
-    public const int A = 384, B = 48, Strips = 3, K = A / Strips, T = 2048, Gut = 8; const string Name = "asteroid_ring"; const float Size = 2000;     // points of the first mesh; scene units in one unit of the rock (outer radius about 1.0)
+    public const int A = 384, B = 48, Strips = 3, K = A / Strips, T = 2048, Gut = 8; const string Name = "asteroid_ring"; const float Size = 8000;     // points of the first mesh; scene units in one unit of the rock (outer radius about 1.0)
     readonly RingRock r; public V[] P, H, N; int[] mask; List<int>[] at; bool[] dead; double[][] Q; int[] stamp; int count;
     public class Tri { public int[] q = new int[3]; public (float s, float t)[] f = new (float, float)[3]; public int strip; public Tri Copy() { var c = new Tri { strip = strip }; q.CopyTo(c.q, 0); f.CopyTo(c.f, 0); return c; } }
     List<Tri> tri = new List<Tri>(); readonly PriorityQueue<(int u, int v, int su), double> queue = new PriorityQueue<(int, int, int), double>();
