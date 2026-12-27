@@ -30,4 +30,15 @@ half HexSeams (float3 dir, float time, float uneven)
     return lerp(1.0, 0.07 + 1.08 * v, uneven);
 }
 
+
+// the colour of the light at a place of the sphere: a rainbow that slowly flows over it, with white patches. plain = the one colour without it
+half3 HexColour (float3 dir, float time, float speed, float rainbow, half3 plain)
+{
+    float t = time * speed; float3 bend = float3(HexNoise(dir * 1.7 + float3(t * 0.31, 5.0, 2.0)), HexNoise(dir * 1.7 + float3(8.0, t * 0.27, 4.0)), 0.5) - 0.5;
+    float h = HexNoise(dir * 1.9 + bend * 1.6 + float3(3.0, 1.0 - t * 0.23, t * 0.19)) * 2.6 + t * 0.10;
+    half3 c = saturate(abs(frac(h + float3(0.0, 0.6667, 0.3333)) * 6.0 - 3.0) - 1.0); c = c * c * (3.0 - 2.0 * c); c = c * 0.97 + 0.03;
+    float white = smoothstep(0.60, 0.80, HexNoise(dir * 2.6 + float3(-t * 0.21, 7.0, t * 0.17)));
+    c = lerp(c, half3(0.85, 0.92, 1.0), white * 0.75);
+    return lerp(plain, c, rainbow);
+}
 #endif

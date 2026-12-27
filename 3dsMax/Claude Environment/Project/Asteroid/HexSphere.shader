@@ -15,7 +15,9 @@ Shader "SpaceOfWar/Hex Sphere"
         _Silver ("Light of the metal in the shade", Range(0, 1)) = 0.05
         [Header(Light)]
         _Glow ("Colour of the light", Color) = (0.10, 0.72, 1.0, 1)
-        _Core ("Colour of the brightest places", Color) = (0.62, 0.98, 1.0, 1)
+        _Core ("Colour of the brightest places (without the rainbow)", Color) = (0.62, 0.98, 1.0, 1)
+        _Rainbow ("Rainbow in the light (0 = one colour)", Range(0, 1)) = 1
+        _Flow ("Speed of the flow of colours", Range(0, 4)) = 1
         _Seam ("Brightness of the seams", Range(0, 6)) = 2.0
         _Uneven ("Unevenness of the seams", Range(0, 1)) = 0.9
         _Cell ("Brightness of the lit cells", Range(0, 6)) = 1.5
@@ -34,7 +36,7 @@ Shader "SpaceOfWar/Hex Sphere"
         #include "HexSphere.hlsl"
         TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap); TEXTURE2D(_BumpMap); SAMPLER(sampler_BumpMap); TEXTURE2D(_MaskMap); SAMPLER(sampler_MaskMap); TEXTURECUBE(_Sky); SAMPLER(sampler_Sky);
         CBUFFER_START(UnityPerMaterial)
-            half4 _BaseColor, _Glow, _Core; half _Chrome, _Blur, _Lit, _Silver, _Seam, _Uneven, _Cell, _Chance, _Seconds, _Halo; float _Moment;
+            half4 _BaseColor, _Glow, _Core; half _Rainbow, _Flow, _Chrome, _Blur, _Lit, _Silver, _Seam, _Uneven, _Cell, _Chance, _Seconds, _Halo; float _Moment;
         CBUFFER_END
         ENDHLSL
 
@@ -76,16 +78,17 @@ Shader "SpaceOfWar/Hex Sphere"
                 n = normalize(nTS.x * t + nTS.y * b + nTS.z * n);
 
                 // the seams: a bright line in the gap, its light on the frame beside it
-                half way = mask.b, seam = HexSeams(normalize(i.positionOS), _Time.y + _Moment, _Uneven);
+                float3 dir = normalize(i.positionOS); half way = mask.b, seam = HexSeams(dir, _Time.y + _Moment, _Uneven);
+                half3 glow = HexColour(dir, _Time.y + _Moment, _Flow, _Rainbow, _Glow.rgb), core = lerp(_Core.rgb, lerp(glow, 1.0, 0.35), _Rainbow);
                 half blur = fwidth(way), thin = 0.030 + blur;
                 half gap = exp(-pow(way / thin, 2.0)) * (0.030 / thin * 0.5 + 0.5), beside = exp(-way / 0.055);
-                half3 light = (lerp(_Glow.rgb, _Core.rgb, saturate(gap * seam)) * gap + _Glow.rgb * beside * 0.16) * (_Seam * seam);
+                half3 light = (lerp(glow, core, saturate(gap * seam)) * gap + glow * (beside * 0.16 + _Rainbow * 0.030 * exp(-way / 0.35))) * (_Seam * seam);
 
                 // a lit cell: its panel shines, every facet a little differently, and lights the groove around it
                 float2 at = frac(i.uv * 2.0) - 0.5; float side = floor(atan2(at.y, at.x) / (i.uv.x < 0.5 && i.uv.y < 0.5 ? 1.25664 : 1.0472) + 6.001);
                 half facet = 0.62 + 0.38 * HexHash(float2(side, i.cell)), inner = smoothstep(0.50, 0.50 + max(0.01, blur), way) * (0.22 * HexHash(float2(side + 9.0, i.cell)) - 0.06);
                 half panel = smoothstep(0.262, 0.300, way), spill = exp(-abs(way - 0.27) / 0.07) * (1.0 - panel);
-                half3 cell = lerp(_Glow.rgb, _Core.rgb, saturate(i.pulse * (facet + inner) * 0.95)) * (panel * (facet + inner)) + _Glow.rgb * spill * 0.45;
+                half3 cell = lerp(glow, core, saturate(i.pulse * (facet + inner) * 0.95)) * (panel * (facet + inner)) + glow * spill * 0.45;
                 light += cell * (i.pulse * _Cell);
 
                 InputData d = (InputData)0;
