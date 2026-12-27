@@ -8,7 +8,7 @@ Shader "SpaceOfWar/Hex Sphere Glow"
         _Glow ("Colour of the light", Color) = (0.10, 0.72, 1.0, 1)
         _Core ("Colour of the brightest places", Color) = (0.62, 0.98, 1.0, 1)
         _Rainbow ("Rainbow in the light (0 = one colour)", Range(0, 1)) = 1
-        _Flow ("Speed of the flow of colours", Range(0, 4)) = 1
+        _Flow ("Speed of the flow of colours", Range(0, 4)) = 0.45
         _Seam ("Brightness of the seams", Range(0, 6)) = 2.0
         _Uneven ("Unevenness of the seams", Range(0, 1)) = 0.9
         _Cell ("Brightness of the lit cells", Range(0, 6)) = 1.5
