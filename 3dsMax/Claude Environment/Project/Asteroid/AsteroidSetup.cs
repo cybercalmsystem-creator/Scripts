@@ -20,7 +20,7 @@ public static class AsteroidSetup
 
     static AsteroidSetup() { if (!Application.isBatchMode) EditorApplication.delayCall += Ordered; }
 
-    public static void Ordered() { if (!File.Exists(Order) || EditorApplication.isPlayingOrWillChangePlaymode) return; string d = File.ReadAllText(Order).Trim(); File.Delete(Order); if (d != "look") Build(d); Check(); Preview(); }
+    public static void Ordered() { if (!File.Exists(Order) || EditorApplication.isPlayingOrWillChangePlaymode) return; string d = File.ReadAllText(Order).Trim(); File.Delete(Order); if (d != "look") Build(d); Check(); if (File.Exists(d + "/asteroid_ring.mesh")) Ring(); else Preview(); }
 
     [MenuItem("Tools/Space of War/Build Asteroids")]
     static void Menu() { string d = EditorUtility.OpenFolderPanel("Folder with asteroid_XX.mesh", "", ""); if (d != "") Build(d); }
@@ -89,7 +89,7 @@ public static class AsteroidSetup
         var log = new StringBuilder(); int bad = 0, rays = 0, hits = 0; var sc = EditorSceneManager.NewPreviewScene();
         foreach (var f in Directory.GetFiles(Root + "/Prefabs", "*.prefab"))
         {
-            string n = Path.GetFileNameWithoutExtension(f); var p = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(f.Replace((char)92, (char)47)), sc); Physics.SyncTransforms();
+            string n = Path.GetFileNameWithoutExtension(f); if (n == "asteroid_ring") continue; var p = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(f.Replace((char)92, (char)47)), sc); Physics.SyncTransforms();
             var m = p.GetComponentInChildren<MeshRenderer>().sharedMaterial; if (m.name != n || m.GetTexture("_BaseMap").name != n + "_albedo" || m.GetTexture("_BumpMap").name != n + "_normal" || p.GetComponent<LODGroup>().lodCount != 3) { bad++; log.AppendLine("BAD " + n); }
             var c = p.GetComponent<MeshCollider>(); for (int i = 0; i < 200; i++) { Vector3 d = Quaternion.Euler(Mathf.Asin(1 - (i + 0.5f) / 100f) * Mathf.Rad2Deg, i * 137.508f, 0) * Vector3.forward; rays++; if (c.Raycast(new Ray(d * 100, -d), out _, 100)) hits++; }
             Object.DestroyImmediate(p);
@@ -110,6 +110,23 @@ public static class AsteroidSetup
             for (int k = 0; k < show.Length; k++) for (int l = 0; l < 3; l++) { var g = Put(show[k], new Vector3(-(l * 34f - 34), (1.5f - k) * 34f, 0), l); g.transform.localScale = Vector3.one * (30f / Mathf.Max(g.GetComponentInChildren<MeshFilter>().sharedMesh.bounds.size.x, g.GetComponentInChildren<MeshFilter>().sharedMesh.bounds.size.y)); made.Add(g); }
             Shot(cam, 68, 1600, 1600, "Logs/asteroids_lods.png"); Shot(cam, 68, 1600, 1600, "Logs/asteroids_lods.png"); foreach (var g in made) Object.DestroyImmediate(g);
             for (int i = 1; i <= 30; i++) Put($"asteroid_{i:00}", new Vector3(-((i - 1) % 6 * 46 - 115), (2 - (i - 1) / 6) * 36, 0), 0); Shot(cam, 90, 1800, 1180, "Logs/asteroids_all.png");
+        }
+        finally { EditorSceneManager.ClosePreviewScene(sc); }
+    }
+    // the stone ring: the hole is open, the body is solid; pictures Logs/asteroid_ring_0..3.png (front, slanted, back, far levels)
+    static void Ring()
+    {
+        var sc = EditorSceneManager.NewPreviewScene();
+        try
+        {
+            GameObject Put(Vector3 at, int lod) { var g = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(Root + "/Prefabs/asteroid_ring.prefab"), sc); g.transform.position = at; g.GetComponent<LODGroup>().ForceLOD(lod); return g; }
+            var a = Put(Vector3.zero, 0); Physics.SyncTransforms(); var c = a.GetComponent<MeshCollider>(); int hole = 0, body = 0, back = 0;
+            for (int i = 0; i < 360; i++) { Vector3 d = Quaternion.Euler(0, 0, i) * Vector3.right; for (float r = 2; r <= 34; r += 4) if (c.Raycast(new Ray(d * r + Vector3.forward * 90, Vector3.back), out _, 180)) hole++; if (c.Raycast(new Ray(d * 45 + Vector3.forward * 90, Vector3.back), out _, 180)) body++; if (c.Raycast(new Ray(d * 45 + Vector3.back * 90, Vector3.forward), out _, 180)) back++; }
+            File.AppendAllText("Logs/asteroids_check.txt", $"asteroid_ring: rays stopped in the hole {hole} of 3240, by the body {body} of 360 in front, {back} of 360 behind; size {c.bounds.size}\n");
+            var lg = new GameObject("sun"); EditorSceneManager.MoveGameObjectToScene(lg, sc); var li = lg.AddComponent<Light>(); li.type = LightType.Directional; li.intensity = 3f; li.shadows = LightShadows.Soft; lg.transform.rotation = Quaternion.LookRotation(new Vector3(0.49f, -0.56f, -0.67f));
+            var cg = new GameObject("cam"); EditorSceneManager.MoveGameObjectToScene(cg, sc); var cam = cg.AddComponent<Camera>(); cam.scene = sc; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Color.black; cam.orthographic = true; cam.nearClipPlane = 1; cam.farClipPlane = 600; cg.transform.SetPositionAndRotation(new Vector3(0, 0, 200), Quaternion.Euler(0, 180, 0));
+            Shot(cam, 58, 1000, 1000, "Logs/asteroid_ring_0.png"); Shot(cam, 58, 1000, 1000, "Logs/asteroid_ring_0.png"); a.transform.rotation = Quaternion.Euler(-15, 50, 0); Shot(cam, 58, 1000, 1000, "Logs/asteroid_ring_1.png"); a.transform.rotation = Quaternion.Euler(0, 180, 0); Shot(cam, 58, 1000, 1000, "Logs/asteroid_ring_2.png");
+            Object.DestroyImmediate(a); Put(new Vector3(56, 0, 0), 1); Put(new Vector3(-56, 0, 0), 2); Shot(cam, 58, 2000, 1000, "Logs/asteroid_ring_3.png");
         }
         finally { EditorSceneManager.ClosePreviewScene(sc); }
     }
