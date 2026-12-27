@@ -15,7 +15,7 @@ Shader "SpaceOfWar/Hex Sphere Glow"
         _Chance ("Share of the cells that light up at a turn", Range(0, 1)) = 0.32
         _Seconds ("Length of a turn, s", Range(1, 30)) = 2.5
         _Moment ("Shift of the time, s", Float) = 0
-        _Halo ("Brightness of the glow", Range(0, 3)) = 1
+        _Halo ("Brightness of the glow", Range(0, 3)) = 0.5
     }
     SubShader
     {
