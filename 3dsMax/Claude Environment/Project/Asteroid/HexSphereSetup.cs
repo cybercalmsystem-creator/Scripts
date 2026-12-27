@@ -35,6 +35,10 @@ public static class HexSphereSetup
         Check(mesh, radius);
     }
 
+    // only the reflection: after a change of the skybox or its light; material and prefab stay as they are
+    [MenuItem("Tools/Space of War/Refresh Sky in Hex Sphere")]
+    public static void RefreshSky() { log.Clear(); Sky(); AssetDatabase.SaveAssets(); Debug.Log("[HexSphere] " + log); }
+
     // the skybox of the open scene as one cube picture for the chrome; made anew by Build, so run it after the skybox has changed
     static Cubemap Sky()
     {
