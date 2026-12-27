@@ -68,10 +68,16 @@ public class RingSpin : MonoBehaviour
         time = 0f; away = Vector3.zero; room = 0f; float far = outer + margin + 45f; if ((pos - Centre).magnitude > far + vel.magnitude * seconds) return false;
         for (float t = 0f; t <= seconds; t += 0.2f)
         {
-            var q = Ahead(t); Vector3 c = Centre + q * (transform.position - Centre), n = q * transform.forward, d = pos + vel * t - c; float z = Vector3.Dot(d, n);
-            if (z < z0 - margin || z > z1 + margin) continue; Vector3 flat = d - n * z; float r = flat.magnitude; if (r < hole - margin || r > outer + margin) continue;
-            float inside = r - (hole - margin), outside = outer + margin - r; bool goIn = inside < outside; time = t; room = Mathf.Min(inside, outside); away = (goIn ? -flat : flat).normalized; return true;
+            var q = Ahead(t); if (InBand(pos + vel * t - Centre - q * (transform.position - Centre), q * transform.forward, margin, hole, outer, z0, z1, out away, out room)) { time = t; return true; }
         }
         return false;
+    }
+
+    // is a place (d: from the middle of a ring with the axis n) inside of its band
+    public static bool InBand(Vector3 d, Vector3 n, float margin, float hole, float outer, float z0, float z1, out Vector3 away, out float room)
+    {
+        away = Vector3.zero; room = 0f; float z = Vector3.Dot(d, n); if (z < z0 - margin || z > z1 + margin) return false;
+        Vector3 flat = d - n * z; float r = flat.magnitude; if (r < hole - margin || r > outer + margin) return false;
+        float inside = r - (hole - margin), outside = outer + margin - r; bool goIn = inside < outside; room = Mathf.Min(inside, outside); away = (goIn ? -flat : flat).normalized; return true;
     }
 }

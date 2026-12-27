@@ -87,7 +87,8 @@ public static class AsteroidField
     }
 
     // the stone ring round the portal, in its plane; in the game it turns round it (RingSpin). Its name begins with "asteroid", so the NPCs go round it, and it is
-    // not a part of the field, so it does not move with it. The whole ball through which the ring turns is kept free: rocks that come into it are moved outwards.
+    // not a part of the field, so it does not move with it. The whole ball through which the ring and the
+    // portal inside of it tumble (PortalSpin) is kept free, only the middle of the portal's hole is not: rocks that come into it are moved outwards.
     [MenuItem("Tools/Space of War/Place Ring round the Portal")]
     static void RoundPortal()
     {
@@ -95,6 +96,7 @@ public static class AsteroidField
         var portal = GameObject.Find("portal"); var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Asteroids/Prefabs/" + Ring + ".prefab"); if (portal == null || prefab == null) { Debug.LogWarning("[AsteroidField] No portal or no " + Ring); return; }
         var pt = portal.transform; Vector3 c = pt.position, n = pt.forward; float pr = 0f, ball = 0f, z0 = 1e9f, z1 = -1e9f;      // the portal turns about its own Z axis
         foreach (var mf in portal.GetComponentsInChildren<MeshFilter>()) foreach (var v in mf.sharedMesh.vertices) { Vector3 q = mf.transform.TransformPoint(v) - c; float z = Vector3.Dot(q, n); pr = Mathf.Max(pr, (q - n * z).magnitude); z0 = Mathf.Min(z0, z); z1 = Mathf.Max(z1, z); ball = Mathf.Max(ball, q.magnitude); }
+        float pin = 1e9f; foreach (var mf in portal.GetComponentsInChildren<MeshFilter>()) { var vs = mf.sharedMesh.vertices; var tr = mf.sharedMesh.triangles; var ws = new Vector3[vs.Length]; for (int i = 0; i < vs.Length; i++) ws[i] = Vector3.ProjectOnPlane(mf.transform.TransformPoint(vs[i]) - c, n); for (int i = 0; i < tr.Length; i++) { Vector3 a = ws[tr[i]], d = ws[tr[i % 3 == 2 ? i - 2 : i + 1]] - a; pin = Mathf.Min(pin, (a + d * Mathf.Clamp01(-Vector3.Dot(a, d) / Mathf.Max(1e-6f, d.sqrMagnitude))).magnitude); } }      // the portal's hole
         var mesh = prefab.GetComponent<MeshCollider>().sharedMesh; RingSpin.Measure(mesh, out float hole, out float outer, out float r0, out float r1);
         float k = Mathf.Max(1f, (ball + Air) / hole);
 
@@ -102,8 +104,8 @@ public static class AsteroidField
         var g = (GameObject)PrefabUtility.InstantiatePrefab(prefab, portal.scene); g.name = Ring; Undo.RegisterCreatedObjectUndo(g, "Ring round the portal");
         g.transform.SetPositionAndRotation(c + n * ((z0 + z1) * 0.5f - (r0 + r1) * 0.5f * k), Quaternion.LookRotation(n, pt.up)); g.transform.localScale = Vector3.one * k; EditorSceneManager.MarkSceneDirty(g.scene);
         float mid = (z0 + z1) * 0.5f, half = (r1 - r0) * 0.5f * k, rin = hole * k, rout = outer * k, sweep = new Vector2(rout, half + Mathf.Abs(mid)).magnitude;
-        // distance from a point to the room the turning ring takes
-        float Off(Vector3 p) { float r = (p - c).magnitude; return Mathf.Max(0f, Mathf.Max(rin - r, r - sweep)); }
+        // distance from a point to the room the turning ring and the portal take
+        float Off(Vector3 p) { float r = (p - c).magnitude; return Mathf.Max(0f, Mathf.Max(pin - r, r - sweep)); }
 
         var field = GameObject.Find(FieldName); int moved = 0, left = 0; float most = 0f, near = 1e9f, was = 1e9f;
         if (field != null)
@@ -130,7 +132,7 @@ public static class AsteroidField
         // the gap between the portal and the ring in a whole turn of the portal, and the ways through and round
         Physics.SyncTransforms(); var col = g.GetComponent<MeshCollider>(); int open = 0, shut = 0; for (int i = 0; i < 360; i++) { Vector3 d = Quaternion.AngleAxis(i, n) * pt.up, side = n * 200f; if (!col.Raycast(new Ray(c + d * (rin - 2f) + side, -n), out _, 400f)) open++; if (col.Raycast(new Ray(c + d * (rin + rout) * 0.5f + side, -n), out _, 400f)) shut++; }
         Selection.activeGameObject = g;
-        Debug.Log($"[AsteroidField] ring round the portal at {g.transform.position}, scale {k:F3}: portal radius {pr:F1} m, {ball:F1} m from its middle to the farthest point ({z0:F0} to {z1:F0} m along its axis), hole {rin:F1} m, outer {rout:F1} m, needs a ball of {sweep:F1} m to turn, half as thick {half:F0} m; hole open {open} of 360, body solid {shut} of 360. Rocks on the way through it: moved {moved}, by {most:F0} m at most, no room for {left}; the nearest rock of a whole turn {near:F1} m (before {was:F1} m). The scene is not saved.");
+        Debug.Log($"[AsteroidField] ring round the portal at {g.transform.position}, scale {k:F3}: portal radius {pr:F1} m, {ball:F1} m from its middle to the farthest point ({z0:F0} to {z1:F0} m along its axis), its hole {pin:F1} m; hole of the ring {rin:F1} m, outer {rout:F1} m, needs a ball of {sweep:F1} m to turn, half as thick {half:F0} m; hole open {open} of 360, body solid {shut} of 360. Rocks on the way through it: moved {moved}, by {most:F0} m at most, no room for {left}; the nearest rock of a whole turn {near:F1} m (before {was:F1} m). The scene is not saved.");
         Orbits();
     }
 
