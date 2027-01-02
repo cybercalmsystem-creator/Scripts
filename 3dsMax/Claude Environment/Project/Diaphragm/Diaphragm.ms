@@ -6,8 +6,7 @@
     Что создаётся (слой diaphragm):
       diaphragm_CTRL          кольцо-управление, двигает всю модель. Вкладка Modify: "Закрытие, %" (0 = открыто, 100 = закрыто).
       diaphragm_ring          корпус.
-      diaphragm_pin_1..9      оси лепестков, привязаны к корпусу.
-      diaphragm_blade_1..9    лепестки, каждый вращается на своей оси.
+      diaphragm_blade_1..9    лепестки, привязаны прямо к diaphragm_CTRL; каждый вращается вокруг своей опорной точки (pivot).
 
     Лепестки твёрдые и не режут друг друга: каждый лежит в своей чуть наклонной плоскости (как лопасть)
     и вращается только в ней, поэтому у центра все девять идут по кругу один над другим.
@@ -97,7 +96,7 @@
 	local ring = build "diaphragm_ring" vs fs ids tv lay
 	ring.material = mat; ring.parent = ctrl
 
-	-- one blade, in the plane of its own: origin on the pin, the light strip looks to the front (-Z)
+	-- one blade, in the plane of its own: the pivot is the point it turns around, the light strip looks to the front (-Z)
 	vs = #(); fs = #(); ids = #(); tv = #()
 	local nr = steps + 1
 	for i = 0 to steps do (
@@ -120,7 +119,7 @@
 	addQuad fs ids tv 2 3 5 4 1; append fs [1, 2, 4]; append ids 1
 	addQuad fs ids tv (e + 2) (e + 4) (e + 5) (e + 3) 1; append fs [e + 1, e + 4, e + 2]; append ids 1
 
-	-- the plane of the blade number 1: the pin stands square to it
+	-- the plane of the blade number 1: its own Z stands square to it
 	local nrm = normalize [slope * sin slopeA, -slope * cos slopeA, 1]
 	local ax = normalize (cross [0, 0, 1] nrm)
 	local tilt = (angleaxis (acos nrm.z) ax) as matrix3
@@ -129,21 +128,21 @@
 
 	for i = 1 to N do (
 		local tm = tilt * (rotateZMatrix (360.0 * (i - 1) / N))
-		local pv = #(), pf = #(), pid = #(), pt = #(), s = 8
-		for z in #(-1.5, -thick / 2 - 0.02) do for j = 0 to s - 1 do (append pv [1.3 * cos (360.0 * j / s), 1.3 * sin (360.0 * j / s), z]; append pt [0.5 + 0.01 * cos (360.0 * j / s), 0.5 + 0.01 * sin (360.0 * j / s), 0])
-		for j = 1 to s do (local k = (mod j s) as integer + 1; addQuad pf pid pt j k (s + k) (s + j) 3)
-		for j = 2 to s - 1 do (append pf [s + 1, s + j, s + j + 1]; append pid 3; append pf [1, j + 1, j]; append pid 3)
-		local pin = build ("diaphragm_pin_" + i as string) pv pf pid pt lay
-		pin.transform = tm; pin.material = mat; pin.parent = ring
-
 		local blade = build ("diaphragm_blade_" + i as string) vs fs ids tv lay
-		blade.transform = tm; blade.material = mat; blade.parent = pin
+		blade.transform = tm; blade.material = mat; blade.parent = ctrl
+		-- the order ZXY: the blade first turns in its own plane (Z), then X and Y hold the constant tilt
+		local rel = copy tm; rel.row4 = [0, 0, 0]
+		local tx = asin (-rel.row3.y), ty = atan2 rel.row3.x rel.row3.z
+		local rest = rel * inverse ((rotateXMatrix tx) * (rotateYMatrix ty)), tz = atan2 rest.row1.y rest.row1.x
 		blade.rotation.controller = Euler_XYZ()
+		local er = blade.rotation.controller
+		for k = 1 to 3 do er[k].controller = Bezier_Float()
+		er.axisOrder = 5; er[2].value = tx; er[3].value = ty
 		local ex = Float_Expression()
 		ex.AddScalarTarget "c" ctrl.baseObject.diaphragmAttr[#closing]
-		ex.SetExpression ("degToRad(2 * asin(" + (turnK / 100) as string + " * c))")
-		blade.rotation.controller[3].controller = ex
-		setTransformLockFlags pin #all; setTransformLockFlags blade #all      -- move, turn and scale diaphragm_CTRL only: scaling a blade by hand breaks its angles
+		ex.SetExpression ("degToRad(" + (formattedPrint tz format:".5f") + " + 2 * asin(" + (formattedPrint (turnK / 100) format:".8f") + " * c))")
+		er[1].controller = ex
+		setTransformLockFlags blade #all      -- move, turn and scale diaphragm_CTRL only: scaling a blade by hand breaks its angles
 	)
 
 	-- a loop: closes, waits, opens, waits
