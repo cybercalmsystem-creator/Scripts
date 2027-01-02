@@ -7,8 +7,8 @@
       wing_N        поворот вокруг своей петли;
       arm (внутр.)  поворот в гнезде корпуса;   arm (внешн.)  поворот в локте, дочерний к внутреннему.
     Углы рычага считаются по теореме косинусов, поэтому шар внешнего рычага всегда стоит в гнезде створки.
-    Чтобы детали не резали друг друга, сетка чуть меняется: шары рычагов меньше на 0.05, гнёзда плеч и чашки локтей
-    повёрнуты к середине хода, пальцы петель короче, шар за wing_1 отодвинут назад.
+    Чтобы детали не резали друг друга, сетка чуть меняется: шары рычагов меньше на 0.05, шейка у плеча сдвинута к оси гнезда,
+    чашки локтей повёрнуты к середине хода, пальцы петель короче, шар за wing_1 отодвинут назад.
     Запускать в кадре, где Закрытие = 0. Повторный запуск безопасен.
     Старый риг WingRig.ms (кости, петли, IK) удаляется.
 */
@@ -19,7 +19,7 @@
 	local sets = #(#("wing_1", "arm_1", "arm_2"), #("wing_2", "arm_3", "arm_4"), #("wing_3", "arm_5", "arm_6"), #("wing_4", "arm_7", "arm_8"))
 	local fwd = [0, -1, 0]                      -- куда смотрят створки
 	local ballIn = 0.655, ballOut = 0.755, neck = 9.0      -- радиусы шаров (плечо и локоть, створка); ширина шейки (9 = не менять)
-	local cupAngle = -2.0                       -- куда смотрит гнездо плеча, градусы от носа
+	local neckSide = -21.0                      -- передний край шейки у плеча, градусы от направления рычага: при закрытии не доходит до кромки гнезда
 	local elbowCup = 48.5                       -- куда смотрит чашка локтя, градусы от направления внутреннего рычага
 
 	-- the middle of a ball or a seat: least squares over the points
@@ -81,7 +81,7 @@
 	)
 
 	-- small gaps on the body; every value is absolute, so a second run changes nothing
-	fn bodyGaps body sets fwd cupAngle pin pinEnd ballBack = (
+	fn bodyGaps body sets fwd pin pinEnd ballBack = (
 		local b = body.baseObject, n = polyop.getNumVerts b, left = #{1..polyop.getNumFaces b}, elems = #(), i, s, e, m
 		local w = points body
 		while not left.isEmpty do (
@@ -97,18 +97,6 @@
 		for s in sets do (
 			local wing = getNodeByName s[1], j = (getNodeByName s[2]).pos, u = wing.pos - body.pos
 			u = normalize (u - fwd * (dot u fwd)); local t = normalize (cross u fwd)
-			-- the seat of the shoulder looks to the middle of the travel of the arm
-			for e in elems where e.numberset == 64 do (
-				m = [0,0,0]; for i in e do m += w[i]; m /= 64.0
-				if distance m j < 1.8 do (
-					local turn = (atan2 (dot (j - m) u) (dot (j - m) fwd)) - cupAngle
-					for i in e do (
-						local v = w[i] - j
-						v = v * cos turn + (cross t v) * sin turn + t * ((dot t v) * (1 - cos turn))
-						polyop.setVert b #{i} (j + v) node:body
-					)
-				)
-			)
 			-- the ends of the hinge pins
 			for i = 1 to n do (
 				local v = w[i] - wing.pos, side = dot v t, o = v - t * side, r = length o
@@ -119,7 +107,7 @@
 	)
 
 	-- one wing with its two arms
-	fn rigOne s body src fwd maxAngle ballIn ballOut neck elbowCup = (
+	fn rigOne s body src fwd maxAngle ballIn ballOut neck elbowCup neckSide = (
 		local wing = getNodeByName s[1], a = getNodeByName s[2], b = getNodeByName s[3]
 		local u = wing.pos - body.pos; u = normalize (u - fwd * (dot u fwd))
 		local t = normalize (cross u fwd)                     -- turning round it by + brings the wing to the middle
@@ -140,6 +128,22 @@
 		for i in cup do (
 			p = w[i] - b.pos
 			polyop.setVert a.baseObject #{i} (b.pos + p * cos turn + (cross t p) * sin turn + t * ((dot t p) * (1 - cos turn))) node:a
+		)
+
+		-- the neck at the shoulder is bent to the axis of the seat, so it does not reach the rim when the arm turns forward
+		w = points a
+		local dir = atan2 (dot (b.pos - a.pos) u) (dot (b.pos - a.pos) fwd), low = 1e9, high = -1e9, g, d
+		for q in w do (
+			p = q - a.pos; d = length p
+			if d > 0.75 and d < 0.95 do (g = (atan2 (dot p u) (dot p fwd)) - dir; low = amin low g; high = amax high g)
+		)
+		if neckSide - low > 0.5 do for i = 1 to w.count do (
+			p = w[i] - a.pos; d = length p
+			if d > 0.75 and d < 1.5 do (
+				g = (atan2 (dot p u) (dot p fwd)) - dir
+				turn = (low - neckSide) * (amin 1.0 ((1.5 - d) / 0.6)) * (1 - 0.5 * (amax 0.0 (amin 1.0 ((g - low) / (high - low)))))
+				polyop.setVert a.baseObject #{i} (a.pos + p * cos turn + (cross t p) * sin turn + t * ((dot t p) * (1 - cos turn))) node:a
+			)
 		)
 
 		-- the plane of the arm: u (out) and f (forward), from the hinge
@@ -182,8 +186,8 @@
 		local old = #()
 		for s in sets do for n in #("_bone_A", "_bone_B", "_bone_end", "_IK", "_hinge", "_base") do (local o = getNodeByName (s[1] + n); if o != undefined do append old o)
 		delete old
-		bodyGaps body sets fwd cupAngle 0.51 2.84 5.086
-		for s in sets do WingSync_Info += rigOne s body src fwd maxAngle ballIn ballOut neck elbowCup
+		bodyGaps body sets fwd 0.51 2.84 5.086
+		for s in sets do WingSync_Info += rigOne s body src fwd maxAngle ballIn ballOut neck elbowCup neckSide
 	)
 	redrawViews()
 	WingSync_Info
