@@ -143,6 +143,7 @@
 		ex.AddScalarTarget "c" ctrl.baseObject.diaphragmAttr[#closing]
 		ex.SetExpression ("degToRad(2 * asin(" + (turnK / 100) as string + " * c))")
 		blade.rotation.controller[3].controller = ex
+		setTransformLockFlags pin #all; setTransformLockFlags blade #all      -- move, turn and scale diaphragm_CTRL only: scaling a blade by hand breaks its angles
 	)
 
 	-- a loop: closes, waits, opens, waits
